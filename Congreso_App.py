@@ -621,19 +621,24 @@ def _ejecutar_ps_oculto(comando_ps, timeout=None):
     )
 
 
-def _buscar_powerpoint_exe():
-    candidatos = [
-        r"C:\Program Files\Microsoft Office\root\Office16\POWERPNT.EXE",
-        r"C:\Program Files (x86)\Microsoft Office\root\Office16\POWERPNT.EXE",
-        r"C:\Program Files\Microsoft Office\Office16\POWERPNT.EXE",
-        r"C:\Program Files (x86)\Microsoft Office\Office16\POWERPNT.EXE",
-        r"C:\Program Files\Microsoft Office\Office15\POWERPNT.EXE",
-        r"C:\Program Files (x86)\Microsoft Office\Office15\POWERPNT.EXE",
-    ]
-    for ruta in candidatos:
-        if os.path.exists(ruta):
-            return ruta
-    return shutil.which("POWERPNT.EXE")
+def _maximizar_ventana_agenda_windows():
+    if SISTEMA != "Windows":
+        return
+    try:
+        cmd = (
+            "Add-Type @'\n"
+            "using System;\n"
+            "using System.Runtime.InteropServices;\n"
+            "public class WinMax {\n"
+            "  [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);\n"
+            "}\n"
+            "'@; "
+            "$procs = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*CongresoApp*' }; "
+            "foreach ($p in $procs) { [WinMax]::ShowWindow($p.MainWindowHandle, 3) | Out-Null }"
+        )
+        _ejecutar_ps_oculto(cmd, timeout=4)
+    except Exception:
+        pass
 
 
 class ApiBridge:
@@ -885,9 +890,17 @@ class ApiBridge:
         ruta_bk_copia = copiar_a_backup_local_sin_borrar(ruta_rel, nombre_seguro, destino_ppt_abs)
         crear_acceso_directo_escritorio()
 
+        # Al cargar como ADMIN, abrir a pantalla completa/vista moderador para mostrar o probar
+        if SISTEMA == "Windows":
+            self._reproducir_ppt_moderador_windows(destino_ppt_abs)
+            self._traer_ventana_agenda_al_frente()
+
+        num_archivos = contar_archivos_en_carpeta(carpeta_destino)
         return {
             "ok": True,
-            "mensaje": f"Presentacion '{nombre_seguro}' cargada en {ruta_rel} y copiada a {ruta_bk_copia} (sin borrar nada).",
+            "ruta_carpeta": ruta_rel,
+            "num_archivos": num_archivos,
+            "mensaje": f"Presentacion '{nombre_seguro}' cargada y mostrada en {ruta_rel} (backup en {ruta_bk_copia}).",
         }
 
     def _obtener_primer_archivo_presentacion(self, carpeta_abs):
@@ -915,42 +928,91 @@ class ApiBridge:
                     return ruta_f
         return archivos[0][0]
 
-    def _traer_ventana_a_primer_plano(self, patron_titulo):
-        if SISTEMA != "Windows":
-            return
-        try:
-            patron_ps = patron_titulo.replace("'", "''")
-            cmd = (
-                "Add-Type @'\n"
-                "using System;\n"
-                "using System.Runtime.InteropServices;\n"
-                "public class WinFore {\n"
-                "  [DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr hWnd);\n"
-                "  [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);\n"
-                "}\n"
-                "'@; "
-                f"$procs = Get-Process | Where-Object {{ $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*{patron_ps}*' }}; "
-                "foreach ($p in $procs) { "
-                "  [WinFore]::ShowWindow($p.MainWindowHandle, 3) | Out-Null; "
-                "  [WinFore]::SetForegroundWindow($p.MainWindowHandle) | Out-Null "
-                "}"
-            )
-            _ejecutar_ps_oculto(cmd, timeout=5)
-        except Exception:
-            pass
-
     def _traer_ventana_agenda_al_frente(self):
         if SISTEMA != "Windows":
             return
         try:
             cmd = (
-                "$ws = New-Object -ComObject WScript.Shell; "
+                "Add-Type @'\n"
+                "using System;\n"
+                "using System.Runtime.InteropServices;\n"
+                "public class WinAgenda {\n"
+                "  [DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr hWnd);\n"
+                "  [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);\n"
+                "}\n"
+                "'@; "
                 "$procs = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*CongresoApp*' }; "
-                "foreach ($p in $procs) { $null = $ws.AppActivate($p.Id) }"
+                "foreach ($p in $procs) { "
+                "  [WinAgenda]::ShowWindow($p.MainWindowHandle, 3) | Out-Null; "
+                "  [WinAgenda]::SetForegroundWindow($p.MainWindowHandle) | Out-Null "
+                "}"
             )
             _ejecutar_ps_oculto(cmd, timeout=4)
         except Exception:
             pass
+
+    def _reproducir_ppt_moderador_windows(self, ruta_archivo):
+        ruta_ps = ruta_archivo.replace("'", "''")
+        lineas = [
+            "$ErrorActionPreference = 'SilentlyContinue'",
+            "Add-Type -AssemblyName System.Windows.Forms",
+            "Add-Type @'",
+            "using System;",
+            "using System.Runtime.InteropServices;",
+            "public class WinTop {",
+            "  [DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr hWnd);",
+            "  [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);",
+            "  [DllImport(\"user32.dll\")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);",
+            "  public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);",
+            "  public static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);",
+            "  public const uint SWP_NOSIZE = 0x0001;",
+            "  public const uint SWP_NOMOVE = 0x0002;",
+            "  public const uint SWP_SHOWWINDOW = 0x0040;",
+            "}",
+            "'@",
+            "$rutaPpt = '" + ruta_ps + "'",
+            "$pp = $null; $pres = $null; $ssw = $null; $ppYaEstabaAbierto = $false",
+            "try {",
+            "  try { $pp = [System.Runtime.Interopservices.Marshal]::GetActiveObject('PowerPoint.Application'); $ppYaEstabaAbierto = $true } catch { $pp = New-Object -ComObject PowerPoint.Application; $ppYaEstabaAbierto = $false }",
+            "  $pp.Visible = [Microsoft.Office.Core.MsoTriState]::msoTrue",
+            "  foreach ($openPres in @($pp.Presentations)) {",
+            "    if ($openPres.FullName -ieq $rutaPpt) {",
+            "      try { $openPres.SlideShowWindow.View.Exit() } catch {}",
+            "      $openPres.Saved = [Microsoft.Office.Core.MsoTriState]::msoTrue",
+            "      $openPres.Close()",
+            "    }",
+            "  }",
+            "  $pres = $pp.Presentations.Open($rutaPpt, $false, $false, $true)",
+            "  $pres.SlideShowSettings.ShowType = 1",
+            "  $pres.SlideShowSettings.RangeType = 1",
+            "  $pres.SlideShowSettings.AdvanceMode = 1",
+            "  $numMonitores = ([System.Windows.Forms.Screen]::AllScreens).Count",
+            "  if ($numMonitores -gt 1) { $pp.ShowPresenterView = [Microsoft.Office.Core.MsoTriState]::msoTrue } else { $pp.ShowPresenterView = [Microsoft.Office.Core.MsoTriState]::msoFalse }",
+            "  $ssw = $pres.SlideShowSettings.Run()",
+            "  Start-Sleep -Milliseconds 1800",
+            "  $ws = New-Object -ComObject WScript.Shell",
+            "  $ppProcs = Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }",
+            "  foreach ($p in $ppProcs) {",
+            "    [WinTop]::ShowWindow($p.MainWindowHandle, 3) | Out-Null",
+            "    [WinTop]::SetWindowPos($p.MainWindowHandle, [WinTop]::HWND_TOPMOST, 0, 0, 0, 0, [WinTop]::SWP_NOMOVE -bor [WinTop]::SWP_NOSIZE -bor [WinTop]::SWP_SHOWWINDOW) | Out-Null",
+            "    [WinTop]::SetForegroundWindow($p.MainWindowHandle) | Out-Null",
+            "    [WinTop]::SetWindowPos($p.MainWindowHandle, [WinTop]::HWND_NOTOPMOST, 0, 0, 0, 0, [WinTop]::SWP_NOMOVE -bor [WinTop]::SWP_NOSIZE -bor [WinTop]::SWP_SHOWWINDOW) | Out-Null",
+            "    $null = $ws.AppActivate($p.Id)",
+            "  }",
+            "  while ($true) {",
+            "    Start-Sleep -Milliseconds 500",
+            "    $activo = $false",
+            "    try { $w = $pres.SlideShowWindow; if ($null -ne $w -and ($w.View.State -eq 1 -or $w.View.State -eq 2)) { $activo = $true } } catch { $activo = $false }",
+            "    if (-not $activo) { break }",
+            "  }",
+            "} finally {",
+            "  try { if ($null -ne $pres) { $pres.Saved = [Microsoft.Office.Core.MsoTriState]::msoTrue; $pres.Close() } } catch {}",
+            "  try { if (-not $ppYaEstabaAbierto -and $null -ne $pp -and @($pp.Presentations).Count -eq 0) { $pp.Quit() } } catch {}",
+            "  foreach ($obj in @($ssw, $pres, $pp)) { try { if ($null -ne $obj) { [void][System.Runtime.Interopservices.Marshal]::ReleaseComObject($obj) } } catch {} }",
+            "  [GC]::Collect(); [GC]::WaitForPendingFinalizers()",
+            "}",
+        ]
+        _ejecutar_ps_oculto("\n".join(lineas), timeout=None)
 
     def reproducir_presentacion(self, ruta_rel):
         _, _, ruta_activa = cargar_datos_congreso()
@@ -961,23 +1023,12 @@ class ApiBridge:
 
         ext = os.path.splitext(archivo)[1].lower()
         nombre_archivo = os.path.basename(archivo)
-        nombre_sin_ext = os.path.splitext(nombre_archivo)[0]
+        creationflags_oculto = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
         try:
             if SISTEMA == "Windows":
                 if ext in (".pptx", ".pptm", ".ppt", ".ppsx", ".pps"):
-                    pp_exe = _buscar_powerpoint_exe()
-                    if pp_exe:
-                        proc = subprocess.Popen([pp_exe, "/S", archivo])
-                        time.sleep(1.5)
-                        self._traer_ventana_a_primer_plano(nombre_sin_ext)
-                        self._traer_ventana_a_primer_plano("PowerPoint")
-                        proc.wait()
-                    else:
-                        os.startfile(archivo)
-                        time.sleep(1.5)
-                        self._traer_ventana_a_primer_plano(nombre_sin_ext)
-                        self._traer_ventana_a_primer_plano("PowerPoint")
+                    self._reproducir_ppt_moderador_windows(archivo)
                 elif ext == ".pdf":
                     edge_paths = [
                         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -985,34 +1036,38 @@ class ApiBridge:
                     ]
                     edge_exe = next((p for p in edge_paths if os.path.exists(p)), None)
                     if edge_exe:
-                        proc = subprocess.Popen([edge_exe, "--new-window", "--start-fullscreen", archivo])
-                        time.sleep(1.0)
-                        self._traer_ventana_a_primer_plano(nombre_sin_ext)
+                        proc = subprocess.Popen(
+                            [edge_exe, "--new-window", "--start-fullscreen", archivo],
+                            creationflags=creationflags_oculto,
+                        )
+                        time.sleep(0.8)
                         proc.wait()
                     else:
                         os.startfile(archivo)
-                        time.sleep(1.0)
-                        self._traer_ventana_a_primer_plano(nombre_sin_ext)
+                        time.sleep(0.8)
                 elif ext in (".mp4", ".mov", ".avi", ".mkv", ".wmv", ".m4v"):
                     wmplayer = r"C:\Program Files\Windows Media Player\wmplayer.exe"
                     if os.path.exists(wmplayer):
-                        proc = subprocess.Popen([wmplayer, "/fullscreen", archivo])
-                        time.sleep(1.0)
-                        self._traer_ventana_a_primer_plano(nombre_sin_ext)
+                        proc = subprocess.Popen(
+                            [wmplayer, "/fullscreen", archivo],
+                            creationflags=creationflags_oculto,
+                        )
+                        time.sleep(0.8)
                         proc.wait()
                     else:
                         os.startfile(archivo)
-                        time.sleep(1.0)
-                        self._traer_ventana_a_primer_plano(nombre_sin_ext)
+                        time.sleep(0.8)
                 elif ext == ".exe":
-                    proc = subprocess.Popen([archivo], cwd=os.path.dirname(archivo))
-                    time.sleep(0.8)
-                    self._traer_ventana_a_primer_plano(nombre_sin_ext)
+                    proc = subprocess.Popen(
+                        [archivo],
+                        cwd=os.path.dirname(archivo),
+                        creationflags=creationflags_oculto,
+                    )
+                    time.sleep(0.6)
                     proc.wait()
                 else:
                     os.startfile(archivo)
-                    time.sleep(1.0)
-                    self._traer_ventana_a_primer_plano(nombre_sin_ext)
+                    time.sleep(0.8)
 
                 self._traer_ventana_agenda_al_frente()
             else:
@@ -1020,7 +1075,7 @@ class ApiBridge:
 
             return {
                 "ok": True,
-                "mensaje": f"Presentacion '{nombre_archivo}' finalizada. De vuelta en la agenda.",
+                "mensaje": f"Presentacion '{nombre_archivo}' finalizada.",
             }
         except Exception as e:
             self._traer_ventana_agenda_al_frente()
@@ -1046,7 +1101,11 @@ if __name__ == "__main__":
     ruta_bloq = cfg.get("_ruta_puesto_sesion") if cfg else None
     limpiar_bloqueo_al_salir(ruta_bloq)
 
-    window = webview.create_window("CongresoApp | Agenda por Sesiones", html=HTML_APP, width=1360, height=860)
+    window = webview.create_window(
+        "CongresoApp | Agenda por Sesiones",
+        html=HTML_APP,
+        maximized=True,
+    )
     api = ApiBridge(window)
     window.expose(
         api.ir_a_red,
@@ -1059,7 +1118,11 @@ if __name__ == "__main__":
         api.seleccionar_y_subir_presentacion,
         api.reproducir_presentacion,
     )
+
+    def _al_iniciar():
+        _maximizar_ventana_agenda_windows()
+
     try:
-        webview.start()
+        webview.start(_al_iniciar)
     finally:
         limpiar_bloqueo_al_salir(ruta_bloq)

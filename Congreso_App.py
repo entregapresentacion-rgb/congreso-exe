@@ -49,9 +49,9 @@ public class CongresoWin {
 "@
 
 $rutaPpt = '__RUTA_PPT__'
-$pp = $null
-$pres = $null
-$ssw = $null
+$pp =$null
+$pres =$null
+$ssw =$null
 
 try {
     try {
@@ -64,34 +64,28 @@ try {
 
     try {
         foreach ($openPres in @($pp.Presentations)) {
-            if ($openPres.FullName -ieq $rutaPpt) {
+            if ($openPres.FullName -ieq$rutaPpt) {
                 try { $openPres.SlideShowWindow.View.Exit() } catch {}
-                $openPres.Saved = [Microsoft.Office.Core.MsoTriState]::msoTrue
-                $openPres.Close()
+                $openPres.Saved = [Microsoft.Office.Core.MsoTriState]::msoTrue$openPres.Close()
             }
         }
     } catch {}
 
-    $pres = $pp.Presentations.Open($rutaPpt, $true, $false, $true)
-    $pres.SlideShowSettings.ShowType = 1
-    $pres.SlideShowSettings.RangeType = 1
-    $pres.SlideShowSettings.AdvanceMode = 1
+    $pres = $pp.Presentations.Open($rutaPpt, $true,$false, $true)$pres.SlideShowSettings.ShowType = 1
+    $pres.SlideShowSettings.RangeType = 1$pres.SlideShowSettings.AdvanceMode = 1
 
     $numMonitores = ([System.Windows.Forms.Screen]::AllScreens).Count
-    if ($numMonitores -gt 1) {
-        $pp.ShowPresenterView = [Microsoft.Office.Core.MsoTriState]::msoTrue
+    if ($numMonitores -gt 1) {$pp.ShowPresenterView = [Microsoft.Office.Core.MsoTriState]::msoTrue
     } else {
         $pp.ShowPresenterView = [Microsoft.Office.Core.MsoTriState]::msoFalse
     }
 
-    $ssw = $pres.SlideShowSettings.Run()
+    $ssw =$pres.SlideShowSettings.Run()
     Start-Sleep -Milliseconds 600
 
     try {
-        if ($null -ne $ssw) {
-            $ssw.Activate()
-            if ($ssw.HWND -ne 0) {
-                [CongresoWin]::ShowWindowAsync([IntPtr]$ssw.HWND, 3) | Out-Null
+        if ($null -ne $ssw) {$ssw.Activate()
+            if ($ssw.HWND -ne 0) { [CongresoWin]::ShowWindowAsync([IntPtr]$ssw.HWND, 3) | Out-Null
                 [CongresoWin]::SetForegroundWindow([IntPtr]$ssw.HWND) | Out-Null
             }
         }
@@ -99,23 +93,22 @@ try {
 
     $ws = New-Object -ComObject WScript.Shell
     $ppProc = Get-Process -Name "POWERPNT" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-    if ($ppProc) {
-        $null = $ws.AppActivate($ppProc.Id)
+    if ($ppProc) {$null = $ws.AppActivate($ppProc.Id)
     }
 
     while ($true) {
         Start-Sleep -Milliseconds 350
-        $paseActivo = $false
+        $paseActivo =$false
         try {
-            $w = $pres.SlideShowWindow
-            if ($null -ne $w) {
-                $viewState = $w.View.State
-                if ($viewState -eq 1 -or $viewState -eq 2) {
-                    $paseActivo = $true
+            $w =$pres.SlideShowWindow
+            if ($null -ne$w) {
+                $viewState =$w.View.State
+                if ($viewState -eq 1 -or$viewState -eq 2) {
+                    $paseActivo =$true
                 }
             }
         } catch {
-            $paseActivo = $false
+            $paseActivo =$false
         }
         if (-not $paseActivo) {
             break
@@ -123,26 +116,24 @@ try {
     }
 } finally {
     try {
-        if ($null -ne $pres) {
+        if ($null -ne$pres) {
             try { $pres.SlideShowWindow.View.Exit() } catch {}
             Start-Sleep -Milliseconds 200
-            $pres.Saved = [Microsoft.Office.Core.MsoTriState]::msoTrue
-            $pres.Close()
+            $pres.Saved = [Microsoft.Office.Core.MsoTriState]::msoTrue$pres.Close()
         }
     } catch {}
 
     try {
-        if ($null -ne $pp) {
+        if ($null -ne$pp) {
             $quedan = @($pp.Presentations).Count
-            if ($quedan -eq 0) {
-                $pp.Quit()
+            if ($quedan -eq 0) {$pp.Quit()
             }
         }
     } catch {}
 
-    foreach ($obj in @($ssw, $pres, $pp)) {
+    foreach ($obj in @($ssw, $pres,$pp)) {
         try {
-            if ($null -ne $obj) {
+            if ($null -ne$obj) {
                 [void][System.Runtime.Interopservices.Marshal]::ReleaseComObject($obj)
             }
         } catch {}
@@ -152,11 +143,10 @@ try {
 
     try {
         $ws2 = New-Object -ComObject WScript.Shell
-        $appProcs = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*CongresoApp*' }
-        foreach ($ap in $appProcs) {
+        $appProcs = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and$_.MainWindowTitle -like '*CongresoApp*' }
+        foreach ($ap in$appProcs) {
             [CongresoWin]::ShowWindowAsync($ap.MainWindowHandle, 9) | Out-Null
-            [CongresoWin]::SetForegroundWindow($ap.MainWindowHandle) | Out-Null
-            $null = $ws2.AppActivate($ap.Id)
+            [CongresoWin]::SetForegroundWindow($ap.MainWindowHandle) \vert{} Out-Null$null = $ws2.AppActivate($ap.Id)
         }
     } catch {}
 }
@@ -399,398 +389,4 @@ def crear_acceso_directo_escritorio():
         else:
             desktop_path = os.path.join(escritorio, f"{nombre_base}.desktop")
             if not os.path.exists(desktop_path):
-                with open(desktop_path, "w", encoding="utf-8") as f:
-                    f.write(
-                        "[Desktop Entry]\n"
-                        "Type=Application\n"
-                        "Name=BACKUP_LOCAL\n"
-                        f'Exec=xdg-open "{ruta_bk}"\n'
-                        "Icon=folder\n"
-                        "Terminal=false\n"
-                    )
-            return desktop_path
-    except Exception:
-        return None
-
-
-def copiar_a_backup_local_sin_borrar(ruta_rel_carpeta, nombre_archivo, archivo_origen_abs):
-    ruta_bk_raiz = obtener_ruta_backup_local()
-    rel_limpia = os.path.normpath(ruta_rel_carpeta).lstrip("/\\")
-    carpeta_bk_destino = os.path.join(ruta_bk_raiz, rel_limpia)
-    os.makedirs(carpeta_bk_destino, exist_ok=True)
-
-    base_name, ext = os.path.splitext(nombre_archivo)
-    candidato = os.path.join(carpeta_bk_destino, nombre_archivo)
-    contador = 2
-    while os.path.exists(candidato):
-        candidato = os.path.join(carpeta_bk_destino, f"{base_name}_copia{contador}{ext}")
-        contador += 1
-
-    shutil.copy2(archivo_origen_abs, candidato)
-    return candidato
-
-
-def sincronizar_estructura_backup_local(ruta_activa):
-    ruta_bk_raiz = obtener_ruta_backup_local()
-    ruta_ppt_raiz = os.path.join(ruta_activa, "PPT")
-    os.makedirs(ruta_ppt_raiz, exist_ok=True)
-    os.makedirs(os.path.join(ruta_bk_raiz, "PPT"), exist_ok=True)
-
-    copiados = 0
-    for dirpath, _, filenames in os.walk(ruta_ppt_raiz):
-        rel_dir = os.path.relpath(dirpath, ruta_activa)
-        dest_dir = os.path.join(ruta_bk_raiz, rel_dir)
-        os.makedirs(dest_dir, exist_ok=True)
-        for fname in filenames:
-            if fname.startswith("."):
-                continue
-            src_file = os.path.join(dirpath, fname)
-            dst_file = os.path.join(dest_dir, fname)
-            if not os.path.exists(dst_file):
-                shutil.copy2(src_file, dst_file)
-                copiados += 1
-    return copiados
-
-
-def norm_col(nombre):
-    s = str(nombre).replace("\xa0", " ").lower().strip()
-    for a, b in [("á", "a"), ("é", "e"), ("í", "i"), ("ó", "o"), ("ú", "u"), ("ñ", "n")]:
-        s = s.replace(a, b)
-    return re.sub(r"[^a-z0-9]+", " ", s).strip()
-
-
-def cargar_datos_congreso():
-    candidatos = _candidatos_carpeta_datos()
-    ruta_activa = candidatos[0] if candidatos else obtener_ruta_base()
-
-    for r in candidatos:
-        ruta_json = os.path.join(r, "config_congreso.json")
-        ruta_excel = os.path.join(r, "programa.xlsx")
-        if os.path.exists(ruta_json) and os.path.exists(ruta_excel):
-            ruta_activa = r
-            with open(ruta_json, "r", encoding="utf-8") as f:
-                config = json.load(f)
-
-            df = pd.read_excel(ruta_excel, engine="openpyxl").fillna("")
-
-            ruta_puesto_sesion = os.path.join(ruta_activa, ".puesto_bloqueado_sesion.json")
-            puesto_bloqueado = None
-            if os.path.exists(ruta_puesto_sesion):
-                try:
-                    with open(ruta_puesto_sesion, "r", encoding="utf-8") as fp:
-                        puesto_bloqueado = json.load(fp).get("puesto")
-                except Exception:
-                    puesto_bloqueado = None
-
-            config["_puesto_bloqueado"] = puesto_bloqueado
-            config["_ruta_puesto_sesion"] = ruta_puesto_sesion
-            return config, df, ruta_activa
-
-    return None, None, ruta_activa
-
-
-def buscar_columna(columnas, candidatos):
-    for cand in candidatos:
-        ncand = norm_col(cand)
-        for c in columnas:
-            if norm_col(c) == ncand:
-                return c
-    for cand in candidatos:
-        ncand = norm_col(cand)
-        for c in columnas:
-            if ncand and ncand in norm_col(c):
-                return c
-    return None
-
-
-def ordenar_columnas_tabla(columnas_raw, config=None):
-    cols = [str(c) for c in columnas_raw]
-    ordenadas = []
-    usadas = set()
-
-    for etiqueta_defecto, aliases in ORDEN_COLUMNAS_PRIORITARIAS:
-        encontrada = buscar_columna([c for c in cols if c not in usadas], aliases)
-        if encontrada:
-            ordenadas.append(encontrada)
-            usadas.add(encontrada)
-        else:
-            ordenadas.append(etiqueta_defecto)
-
-    if config and isinstance(config.get("orden_columnas_tabla"), list):
-        for c_cfg in config["orden_columnas_tabla"]:
-            if c_cfg in cols and c_cfg not in usadas:
-                ordenadas.append(c_cfg)
-                usadas.add(c_cfg)
-
-    for c in cols:
-        if c not in usadas:
-            ordenadas.append(c)
-            usadas.add(c)
-
-    return ordenadas
-
-
-def resolver_columnas_nivel_3(config, columnas_raw):
-    alias_defecto = [
-        ["hora inicio", "hora inicio sesion", "inicio"],
-        ["hora fin", "hora final", "fin"],
-        ["titulo sesion es", "titulo sesion", "titulo de sesion", "sesion", "titulo"],
-        ["sala"],
-        ["dia", "fecha"],
-    ]
-
-    n3_cfg = config.get("nivel_3_columnas") if config else None
-    if not n3_cfg and config:
-        for item in config.get("orden_carpetas", []):
-            if isinstance(item, list) and item:
-                first_norm = norm_col(item[0])
-                if not any(k in first_norm for k in ("participante", "ponente", "autor", "speaker")):
-                    n3_cfg = item
-                    break
-
-    resueltas = []
-    usadas = set()
-
-    if n3_cfg:
-        for etiqueta_o_col in n3_cfg:
-            if not etiqueta_o_col:
-                continue
-            if etiqueta_o_col in columnas_raw and etiqueta_o_col not in usadas:
-                resueltas.append(etiqueta_o_col)
-                usadas.add(etiqueta_o_col)
-                continue
-            encontrada = buscar_columna([c for c in columnas_raw if c not in usadas], [etiqueta_o_col])
-            if encontrada:
-                resueltas.append(encontrada)
-                usadas.add(encontrada)
-
-    if not resueltas:
-        for grupo in alias_defecto:
-            encontrada = buscar_columna([c for c in columnas_raw if c not in usadas], grupo)
-            if encontrada:
-                resueltas.append(encontrada)
-                usadas.add(encontrada)
-
-    return resueltas
-
-
-def _formatear_nivel_3(row, cols, sep, max_chars):
-    partes_limpias = []
-    for c in cols:
-        if c and c in row:
-            raw_val = sanitize_name(row[c])
-            partes_limpias.append(truncate50(raw_val)[:max_chars])
-    combinado = sep.join(partes_limpias)
-    return sanitize_name(combinado)
-
-
-def construir_ruta_sesion(row, config, columnas_raw):
-    partes = ["PPT"]
-    sep_n3 = config.get("separador_nivel_3", " - ")
-    max_n3 = int(config.get("max_chars_nivel_3", 50))
-    formato_dia_nn = bool(config.get("formato_dia_nn", True))
-
-    col_sala = config.get("nivel_1") or buscar_columna(columnas_raw, ["sala"])
-    col_dia = config.get("nivel_2") or buscar_columna(columnas_raw, ["dia", "fecha"])
-    n3_cols = resolver_columnas_nivel_3(config, columnas_raw)
-
-    orden_carpetas = config.get("orden_carpetas", [])
-    if orden_carpetas:
-        for item in orden_carpetas:
-            if isinstance(item, list):
-                first_norm = norm_col(item[0]) if item else ""
-                if any(k in first_norm for k in ("participante", "ponente", "autor", "speaker")):
-                    continue
-                partes.append(_formatear_nivel_3(row, n3_cols, sep_n3, max_n3))
-            elif isinstance(item, str) and item in row:
-                if col_dia and item == col_dia and formato_dia_nn:
-                    partes.append(sanitize_name(formatear_dia_valor(row[item])))
-                else:
-                    partes.append(sanitize_name(row[item]))
-        if n3_cols and not any(
-            isinstance(x, list) and not any(k in norm_col(x[0] if x else "") for k in ("participante", "ponente", "autor", "speaker"))
-            for x in orden_carpetas
-        ):
-            partes.append(_formatear_nivel_3(row, n3_cols, sep_n3, max_n3))
-    else:
-        if col_sala and col_sala in row:
-            partes.append(sanitize_name(row[col_sala]))
-        if col_dia and col_dia in row:
-            val_dia = formatear_dia_valor(row[col_dia]) if formato_dia_nn else row[col_dia]
-            partes.append(sanitize_name(val_dia))
-        if n3_cols:
-            partes.append(_formatear_nivel_3(row, n3_cols, sep_n3, max_n3))
-
-    return os.path.join(*partes)
-
-
-def _separar_nombres_celda(raw_val):
-    texto = str(raw_val or "").replace("\xa0", " ").strip()
-    if not texto:
-        return []
-    candidatos = re.split(r"[;|\n\r]+", texto)
-    resultado = []
-    for item in candidatos:
-        parte = item.strip(" \t\r\n-–—")
-        if parte:
-            resultado.append(parte)
-    return resultado
-
-
-def obtener_participantes_fila(row, columnas, config=None):
-    columnas_objetivo = []
-    if config and isinstance(config.get("nivel_4_columnas"), list) and config["nivel_4_columnas"]:
-        for col_cfg in config["nivel_4_columnas"]:
-            if col_cfg in columnas:
-                columnas_objetivo.append(col_cfg)
-            else:
-                encontrada = buscar_columna(columnas, [col_cfg])
-                if encontrada:
-                    columnas_objetivo.append(encontrada)
-
-    if not columnas_objetivo:
-        for c in columnas:
-            nc = norm_col(c)
-            if re.fullmatch(r"participante\s*\d*", nc) or re.fullmatch(r"ponente\s*\d*", nc):
-                columnas_objetivo.append(c)
-
-    participantes = []
-    claves_vistas = set()
-
-    for c in columnas_objetivo:
-        val_celda = row[c] if c in row else ""
-        for nombre in _separar_nombres_celda(val_celda):
-            nombre_san = sanitize_name(nombre)
-            if nombre_san == "_vacio":
-                continue
-            clave = re.sub(r"\s+", " ", nombre_san.lower()).strip()
-            if clave not in claves_vistas:
-                claves_vistas.add(clave)
-                participantes.append(nombre.replace("\xa0", " ").strip())
-
-    return participantes
-
-
-def contar_archivos_en_carpeta(ruta_abs):
-    if not os.path.exists(ruta_abs):
-        return 0
-    total = 0
-    for _, _, files in os.walk(ruta_abs):
-        for f in files:
-            if not f.startswith("."):
-                total += 1
-    return total
-
-
-def ordenar_columnas_por_nivel_3(columnas, n3_cols, config=None):
-    base_ordenada = ordenar_columnas_tabla(columnas, config)
-    ordenadas = []
-    usadas = set()
-
-    for c in n3_cols:
-        if c in base_ordenada and c not in usadas:
-            ordenadas.append(c)
-            usadas.add(c)
-
-    for c in base_ordenada:
-        if c not in usadas:
-            ordenadas.append(c)
-            usadas.add(c)
-
-    return ordenadas
-
-
-def _construir_info_red(config, ruta_activa):
-    ip_local = obtener_ip_local()
-    hostname = socket.gethostname()
-    ruta_bk = obtener_ruta_backup_local()
-    ruta_ppt = os.path.join(ruta_activa, "PPT")
-    acceso_esc = crear_acceso_directo_escritorio()
-    archivos_bk = contar_archivos_en_carpeta(ruta_bk)
-    puesto_bloq = (config or {}).get("_puesto_bloqueado") or ""
-    equipos = (config or {}).get("equipos", [])
-
-    equipos_detalle = []
-    for eq in equipos:
-        es_adm = str(eq).upper().startswith("ADM")
-        equipos_detalle.append({
-            "nombre": eq,
-            "es_admin": es_adm,
-            "bloqueado_aqui": bool(puesto_bloq and str(puesto_bloq).upper() == str(eq).upper()),
-        })
-
-    return {
-        "ok": True,
-        "ip_local": ip_local,
-        "hostname": hostname,
-        "workgroup": (config or {}).get("workgroup", "N/A"),
-        "puesto_bloqueado": puesto_bloq,
-        "ruta_ppt": ruta_ppt,
-        "ruta_backup": ruta_bk,
-        "acceso_escritorio": acceso_esc,
-        "archivos_backup": archivos_bk,
-        "equipos_detalle": equipos_detalle,
-    }
-
-
-class ApiBridge:
-    def __init__(self, window):
-        self._window = window
-
-    def ir_a_red(self):
-        self._window.load_html(HTML_RED)
-
-    def ir_a_agenda(self):
-        self._window.load_html(HTML_APP)
-
-    def obtener_estado_red(self):
-        config, _, ruta_activa = cargar_datos_congreso()
-        return _construir_info_red(config, ruta_activa)
-
-    def obtener_datos_agenda(self):
-        ruta_activa = obtener_ruta_base()
-        try:
-            config, df, ruta_activa = cargar_datos_congreso()
-            ruta_backup = obtener_ruta_backup_local()
-            crear_acceso_directo_escritorio()
-
-            if config is None or df is None:
-                return {
-                    "ok": True,
-                    "config_cargada": False,
-                    "ruta_activa": ruta_activa,
-                    "ruta_backup": ruta_backup,
-                }
-
-            columnas_raw = list(df.columns)
-            n3_cols_resueltas = resolver_columnas_nivel_3(config, columnas_raw)
-            columnas_ordenadas = ordenar_columnas_por_nivel_3(columnas_raw, n3_cols_resueltas, config)
-
-            if n3_cols_resueltas:
-                df = df.sort_values(
-                    by=n3_cols_resueltas,
-                    key=lambda s: s.astype(str).str.replace("\xa0", " ", regex=False).str.lower().str.strip(),
-                    kind="mergesort",
-                )
-
-            col_sala = config.get("nivel_1") or buscar_columna(columnas_raw, ["sala"])
-            col_dia = config.get("nivel_2") or buscar_columna(columnas_raw, ["dia", "fecha"])
-            col_titulo_ponencia = buscar_columna(columnas_raw, ["titulo ponencia", "ponencia", "comunicacion", "titulo charla"])
-            formato_dia_nn = bool(config.get("formato_dia_nn", True))
-
-            puesto_bloqueado = config.get("_puesto_bloqueado")
-            puesto_activo = puesto_bloqueado or ""
-            es_admin = str(puesto_activo).upper().startswith("ADM") or puesto_activo == ""
-            sala_restringida = None if (not puesto_activo or es_admin) else sanitize_name(puesto_activo)
-
-            sesiones_map = {}
-            sesiones_agrupadas = []
-            dias_unicos = []
-            salas_unicas = []
-
-            for _, row in df.iterrows():
-                ruta_sesion = construir_ruta_sesion(row, config, columnas_raw)
-                sala_val = sanitize_name(row[col_sala]) if (col_sala and col_sala in row and str(row[col_sala]).strip()) else ""
-                if sala_val == "_vacio":
-                    sala_val = ""
-                raw_dia = row[col_dia] if col_dia
+                with open(desktop_path, "w", encoding="utf-8

@@ -1194,5 +1194,43 @@ def limpiar_bloqueo_al_salir(ruta_archivo_bloqueo):
         pass
 
 
+def main():
+    cfg, _, _ = cargar_datos_congreso()
+    try:
+        obtener_ruta_backup_local()
+        crear_acceso_directo_escritorio()
+    except Exception:
+        pass
+
+    ruta_bloq = cfg.get("_ruta_puesto_sesion") if cfg else None
+    limpiar_bloqueo_al_salir(ruta_bloq)
+
+    window = webview.create_window(
+        "CongresoApp | Agenda por Sesiones",
+        html=HTML_APP,
+        maximized=True,
+    )
+    api = ApiBridge(window)
+    window.expose(
+        api.ir_a_red,
+        api.ir_a_agenda,
+        api.obtener_estado_red,
+        api.obtener_datos_agenda,
+        api.fijar_puesto,
+        api.crear_carpetas,
+        api.abrir_ruta,
+        api.seleccionar_y_subir_presentacion,
+        api.reproducir_presentacion,
+    )
+
+    def _al_iniciar():
+        _maximizar_ventana_agenda_windows()
+
+    try:
+        webview.start(_al_iniciar)
+    finally:
+        limpiar_bloqueo_al_salir(ruta_bloq)
+
+
 if __name__ == "__main__":
-    cfg, _, _ = cargar_datos_congreso
+    main()

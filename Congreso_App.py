@@ -100,29 +100,43 @@ def formatear_dia_valor(valor, day_choice=0):
 
 def obtener_ruta_base():
     if getattr(sys, "frozen", False):
-        ruta = os.path.dirname(os.path.abspath(sys.executable))
+        exe_real = os.path.realpath(sys.executable)
+        ruta = os.path.dirname(exe_real)
         if SISTEMA == "Darwin":
             partes = ruta.split(os.sep)
             for i, parte in enumerate(partes):
                 if parte.endswith(".app"):
-                    return os.path.abspath(os.sep.join(partes[:i])) or "/"
-            if ruta.endswith("Contents/MacOS"):
-                return os.path.abspath(os.path.join(ruta, "..", "..", ".."))
+                    carpeta_app = os.path.sep.join(partes[:i])
+                    return carpeta_app if carpeta_app else "/"
+        if os.path.basename(ruta) == "_internal":
+            ruta = os.path.dirname(ruta)
         return ruta
-    return os.path.abspath(os.path.dirname(__file__))
+    return os.path.abspath(os.path.dirname(os.path.realpath(__file__)))
 
 
 def _candidatos_carpeta_datos():
+    candidatos = []
+    env_ruta = os.environ.get("CONGRESO_RUTA", "").strip()
+    if env_ruta:
+        candidatos.append(env_ruta)
+
     base = obtener_ruta_base()
-    candidatos = [
+    home = os.path.expanduser("~")
+    candidatos.extend([
         base,
         os.path.abspath(os.path.join(base, "..")),
+        os.path.abspath(os.path.join(base, "..", "..")),
         os.path.abspath(os.getcwd()),
-    ]
+        os.path.join(home, "Desktop"),
+        os.path.join(home, "Escritorio"),
+    ])
+
     unicos = []
     for c in candidatos:
-        if c and c not in unicos:
-            unicos.append(c)
+        if c:
+            c_norm = os.path.abspath(c)
+            if c_norm not in unicos:
+                unicos.append(c_norm)
     return unicos
 
 
@@ -812,6 +826,132 @@ class ApiBridge:
             "mensaje": f"Presentación '{nombre_seguro}' cargada en {ruta_rel} y copiada a {ruta_bk_copia} (sin borrar nada).",
         }
 
+    def _obtener_primer_archivo_presentacion(self, carpeta_abs):
+        if not os.path.exists(carpeta_abs):
+            return None
+        prioridad_ext = [
+            ".pptx", ".pptm", ".ppt", ".ppsx", ".pps",
+            ".pdf",
+            ".mp4", ".mov", ".avi", ".mkv", ".wmv", ".m4v",
+            ".exe",
+        ]
+        archivos = []
+        for root, _, files in os.walk(carpeta_abs):
+            for f in sorted(files):
+                if f.startswith(".") or f.startswith("~$"):
+                    continue
+                ruta_f = os.path.join(root, f)
+                ext = os.path.splitext(f)[1].lower()
+                archivos.append((ruta_f, ext))
+        if not archivos:
+            return None
+        for ext_p in prioridad_ext:
+            for ruta_f, ext in archivos:
+                if ext == ext_p:
+                    return ruta_f
+        return archivos[0][0]
+
+    def _traer_ventana_agenda_al_frente(self):
+        if SISTEMA != "Windows":
+            return
+        try:
+            ps_script = (
+                "$ws = New-Object -ComObject WScript.Shell; "
+                "$procs = Get-Process | Where-Object { $_.MainWindowTitle -like '*CongresoApp*' }; "
+                "foreach ($p in $procs) { "
+                "  if ($p.MainWindowHandle -ne 0) { $null = $ws.AppActivate($p.Id) } "
+                "}"
+            )
+            subprocess.run(
+                ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps_script],
+                capture_output=True,
+                timeout=5,
+            )
+        except Exception:
+            pass
+
+    def reproducir_presentacion(self, ruta_rel):
+        _, _, ruta_activa = cargar_datos_congreso()
+        carpeta_abs = os.path.join(ruta_activa, ruta_rel or "PPT")
+        archivo = self._obtener_primer_archivo_presentacion(carpeta_abs)
+        if not archivo or not os.path.exists(archivo):
+            return {"ok": False, "mensaje": "No se encontró ninguna presentación en la carpeta del ponente."}
+
+        ext = os.path.splitext(archivo)[1].lower()
+        nombre_archivo = os.path.basename(archivo)
+
+        try:
+            if SISTEMA == "Windows":
+                if ext in (".pptx", ".pptm", ".ppt", ".ppsx", ".pps"):
+                    ruta_ps = archivo.replace("'", "''")
+                    ps_ppt = f"""
+$pp = $null
+$pres = $null
+try {{
+    $pp = New-Object -ComObject PowerPoint.Application
+    $pp.Visible = [Microsoft.Office.Core.MsoTriState]::msoTrue
+    $pres = $pp.Presentations.Open('{ruta_ps}', $false, $false, $true)
+    $null = $pres.SlideShowSettings.Run()
+    while ($true) {{
+        Start-Sleep -Milliseconds 600
+        try {{
+            $null = $pres.SlideShowWindow.View.CurrentShowPosition
+        }} catch {{
+            break
+        }}
+        if ($pres.SlideShowWindow -eq $null) {{ break }}
+    }}
+}} catch {{
+    Start-Process -FilePath '{ruta_ps}' -Wait
+}} finally {{
+    try {{ if ($pres -ne $null) {{ $pres.Close() }} }} catch {{}}
+    try {{
+        $rem = @($pp.Presentations).Count
+        if ($pp -ne $null -and $rem -eq 0) {{ $pp.Quit() }}
+    }} catch {{}}
+}}
+"""
+                    subprocess.run(
+                        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", ps_ppt],
+                        timeout=None,
+                    )
+                elif ext == ".pdf":
+                    edge_paths = [
+                        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+                    ]
+                    edge_exe = next((p for p in edge_paths if os.path.exists(p)), None)
+                    if edge_exe:
+                        proc = subprocess.Popen([edge_exe, "--start-fullscreen", archivo])
+                        proc.wait()
+                    else:
+                        proc = subprocess.Popen(["cmd", "/c", "start", "/max", "/wait", "", archivo], shell=False)
+                        proc.wait()
+                elif ext in (".mp4", ".mov", ".avi", ".mkv", ".wmv", ".m4v"):
+                    wmplayer = r"C:\Program Files\Windows Media Player\wmplayer.exe"
+                    if os.path.exists(wmplayer):
+                        proc = subprocess.Popen([wmplayer, "/fullscreen", archivo])
+                        proc.wait()
+                    else:
+                        os.startfile(archivo)
+                elif ext == ".exe":
+                    proc = subprocess.Popen([archivo], cwd=os.path.dirname(archivo))
+                    proc.wait()
+                else:
+                    os.startfile(archivo)
+
+                self._traer_ventana_agenda_al_frente()
+            else:
+                subprocess.Popen(["open", archivo])
+
+            return {
+                "ok": True,
+                "mensaje": f"Finalizada '{nombre_archivo}'. Has vuelto a la agenda.",
+            }
+        except Exception as e:
+            self._traer_ventana_agenda_al_frente()
+            return {"ok": False, "mensaje": f"Error al reproducir '{nombre_archivo}': {e}"}
+
 
 def limpiar_bloqueo_al_salir(ruta_archivo_bloqueo):
     try:
@@ -843,6 +983,7 @@ if __name__ == "__main__":
         api.crear_carpetas,
         api.abrir_ruta,
         api.seleccionar_y_subir_presentacion,
+        api.reproducir_presentacion,
     )
     try:
         webview.start()

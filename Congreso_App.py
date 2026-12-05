@@ -773,10 +773,10 @@ class ApiBridge:
     def fijar_puesto(self, puesto):
         config, _, _ = cargar_datos_congreso()
         if config is None:
-            return {"ok": False, "mensaje": "No hay configuración cargada."}
+            return {"ok": False, "mensaje": "No hay configuracion cargada."}
         puesto = (puesto or "").strip()
         if puesto not in config.get("equipos", []):
-            return {"ok": False, "mensaje": "Puesto no válido."}
+            return {"ok": False, "mensaje": "Puesto no valido."}
 
         with open(config["_ruta_puesto_sesion"], "w", encoding="utf-8") as fp:
             json.dump({"puesto": puesto}, fp)
@@ -788,7 +788,7 @@ class ApiBridge:
     def crear_carpetas(self):
         config, df, ruta_activa = cargar_datos_congreso()
         if config is None:
-            return {"ok": False, "mensaje": "Faltan archivos de configuración."}
+            return {"ok": False, "mensaje": "Faltan archivos de configuracion."}
         puesto = config.get("_puesto_bloqueado") or ""
         if puesto and not puesto.upper().startswith("ADM"):
             return {"ok": False, "mensaje": "Solo los puestos ADMIN pueden crear o modificar carpetas."}
@@ -834,7 +834,7 @@ class ApiBridge:
         if crear and es_admin:
             os.makedirs(ruta_abs, exist_ok=True)
         elif not os.path.exists(ruta_abs):
-            return {"ok": False, "mensaje": "La carpeta aún no existe en disco."}
+            return {"ok": False, "mensaje": "La carpeta aun no existe en disco."}
 
         if SISTEMA == "Windows":
             os.startfile(ruta_abs)
@@ -872,7 +872,7 @@ class ApiBridge:
 
         return {
             "ok": True,
-            "mensaje": f"Presentación '{nombre_seguro}' cargada en {ruta_rel} y copiada a {ruta_bk_copia} (sin borrar nada).",
+            "mensaje": f"Presentacion '{nombre_seguro}' cargada en {ruta_rel} y copiada a {ruta_bk_copia} (sin borrar nada).",
         }
 
     def _obtener_primer_archivo_presentacion(self, carpeta_abs):
@@ -977,7 +977,7 @@ class ApiBridge:
         carpeta_abs = os.path.join(ruta_activa, ruta_rel or "PPT")
         archivo = self._obtener_primer_archivo_presentacion(carpeta_abs)
         if not archivo or not os.path.exists(archivo):
-            return {"ok": False, "mensaje": "No se encontró ninguna presentación en la carpeta del ponente."}
+            return {"ok": False, "mensaje": "No se encontro ninguna presentacion en la carpeta del ponente."}
 
         ext = os.path.splitext(archivo)[1].lower()
         nombre_archivo = os.path.basename(archivo)
@@ -1040,8 +1040,46 @@ class ApiBridge:
 
             return {
                 "ok": True,
-                "mensaje": f"Presentación '{nombre_archivo}' finalizada. De vuelta en la agenda.",
+                "mensaje": f"Presentacion '{nombre_archivo}' finalizada. De vuelta en la agenda.",
             }
         except Exception as e:
             self._traer_ventana_agenda_al_frente()
-            return {"ok": False, "mensaje
+            return {"ok": False, "mensaje": f"Error al reproducir '{nombre_archivo}': {e}"}
+
+
+def limpiar_bloqueo_al_salir(ruta_archivo_bloqueo):
+    try:
+        if ruta_archivo_bloqueo and os.path.exists(ruta_archivo_bloqueo):
+            os.remove(ruta_archivo_bloqueo)
+    except Exception:
+        pass
+
+
+if __name__ == "__main__":
+    cfg, _, _ = cargar_datos_congreso()
+    try:
+        obtener_ruta_backup_local()
+        crear_acceso_directo_escritorio()
+    except Exception:
+        pass
+
+    ruta_bloq = cfg.get("_ruta_puesto_sesion") if cfg else None
+    limpiar_bloqueo_al_salir(ruta_bloq)
+
+    window = webview.create_window("CongresoApp | Agenda por Sesiones", html=HTML_APP, width=1360, height=860)
+    api = ApiBridge(window)
+    window.expose(
+        api.ir_a_red,
+        api.ir_a_agenda,
+        api.obtener_estado_red,
+        api.obtener_datos_agenda,
+        api.fijar_puesto,
+        api.crear_carpetas,
+        api.abrir_ruta,
+        api.seleccionar_y_subir_presentacion,
+        api.reproducir_presentacion,
+    )
+    try:
+        webview.start()
+    finally:
+        limpiar_bloqueo_al_salir(ruta_bloq)

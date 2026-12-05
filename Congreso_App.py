@@ -621,6 +621,21 @@ def _ejecutar_ps_oculto(comando_ps, timeout=None):
     )
 
 
+def _buscar_powerpoint_exe():
+    candidatos = [
+        r"C:\Program Files\Microsoft Office\root\Office16\POWERPNT.EXE",
+        r"C:\Program Files (x86)\Microsoft Office\root\Office16\POWERPNT.EXE",
+        r"C:\Program Files\Microsoft Office\Office16\POWERPNT.EXE",
+        r"C:\Program Files (x86)\Microsoft Office\Office16\POWERPNT.EXE",
+        r"C:\Program Files\Microsoft Office\Office15\POWERPNT.EXE",
+        r"C:\Program Files (x86)\Microsoft Office\Office15\POWERPNT.EXE",
+    ]
+    for ruta in candidatos:
+        if os.path.exists(ruta):
+            return ruta
+    return shutil.which("POWERPNT.EXE")
+
+
 class ApiBridge:
     def __init__(self, window):
         self._window = window
@@ -900,17 +915,27 @@ class ApiBridge:
                     return ruta_f
         return archivos[0][0]
 
-    def _activar_ventana_por_titulo_o_proceso(self, patron_titulo):
+    def _traer_ventana_a_primer_plano(self, patron_titulo):
         if SISTEMA != "Windows":
             return
         try:
             patron_ps = patron_titulo.replace("'", "''")
             cmd = (
-                "$ws = New-Object -ComObject WScript.Shell; "
+                "Add-Type @'\n"
+                "using System;\n"
+                "using System.Runtime.InteropServices;\n"
+                "public class WinFore {\n"
+                "  [DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr hWnd);\n"
+                "  [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);\n"
+                "}\n"
+                "'@; "
                 f"$procs = Get-Process | Where-Object {{ $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*{patron_ps}*' }}; "
-                "foreach ($p in $procs) { $null = $ws.AppActivate($p.Id) }"
+                "foreach ($p in $procs) { "
+                "  [WinFore]::ShowWindow($p.MainWindowHandle, 3) | Out-Null; "
+                "  [WinFore]::SetForegroundWindow($p.MainWindowHandle) | Out-Null "
+                "}"
             )
-            _ejecutar_ps_oculto(cmd, timeout=4)
+            _ejecutar_ps_oculto(cmd, timeout=5)
         except Exception:
             pass
 
@@ -927,51 +952,6 @@ class ApiBridge:
         except Exception:
             pass
 
-    def _reproducir_ppt_moderador_windows(self, ruta_archivo):
-        ruta_ps = ruta_archivo.replace("'", "''")
-        lineas = [
-            "$ErrorActionPreference = 'SilentlyContinue'",
-            "Add-Type -AssemblyName System.Windows.Forms",
-            "$rutaPpt = '" + ruta_ps + "'",
-            "$pp = $null; $pres = $null; $ssw = $null; $ppYaEstabaAbierto = $false",
-            "try {",
-            "  try { $pp = [System.Runtime.Interopservices.Marshal]::GetActiveObject('PowerPoint.Application'); $ppYaEstabaAbierto = $true } catch { $pp = New-Object -ComObject PowerPoint.Application; $ppYaEstabaAbierto = $false }",
-            "  $pp.Visible = [Microsoft.Office.Core.MsoTriState]::msoTrue",
-            "  foreach ($openPres in @($pp.Presentations)) {",
-            "    if ($openPres.FullName -ieq $rutaPpt) {",
-            "      try { $openPres.SlideShowWindow.View.Exit() } catch {}",
-            "      $openPres.Saved = [Microsoft.Office.Core.MsoTriState]::msoTrue",
-            "      $openPres.Close()",
-            "    }",
-            "  }",
-            "  $pres = $pp.Presentations.Open($rutaPpt, $true, $false, $true)",
-            "  $pres.SlideShowSettings.ShowType = 1",
-            "  $pres.SlideShowSettings.RangeType = 1",
-            "  $pres.SlideShowSettings.AdvanceMode = 1",
-            "  $numMonitores = ([System.Windows.Forms.Screen]::AllScreens).Count",
-            "  if ($numMonitores -gt 1) { $pp.ShowPresenterView = [Microsoft.Office.Core.MsoTriState]::msoTrue } else { $pp.ShowPresenterView = [Microsoft.Office.Core.MsoTriState]::msoFalse }",
-            "  $ssw = $pres.SlideShowSettings.Run()",
-            "  Start-Sleep -Milliseconds 1400",
-            "  try { if ($null -ne $ssw) { $ssw.Activate() } } catch {}",
-            "  $ws = New-Object -ComObject WScript.Shell",
-            "  $ppProc = Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1",
-            "  if ($ppProc) { $null = $ws.AppActivate($ppProc.Id) }",
-            "  while ($true) {",
-            "    Start-Sleep -Milliseconds 500",
-            "    $activo = $false",
-            "    try { $w = $pres.SlideShowWindow; if ($null -ne $w -and ($w.View.State -eq 1 -or $w.View.State -eq 2)) { $activo = $true } } catch { $activo = $false }",
-            "    if (-not $activo) { break }",
-            "  }",
-            "} finally {",
-            "  try { if ($null -ne $pres) { $pres.Saved = [Microsoft.Office.Core.MsoTriState]::msoTrue; $pres.Close() } } catch {}",
-            "  try { if (-not $ppYaEstabaAbierto -and $null -ne $pp -and @($pp.Presentations).Count -eq 0) { $pp.Quit() } } catch {}",
-            "  foreach ($obj in @($ssw, $pres, $pp)) { try { if ($null -ne $obj) { [void][System.Runtime.Interopservices.Marshal]::ReleaseComObject($obj) } } catch {} }",
-            "  [GC]::Collect(); [GC]::WaitForPendingFinalizers()",
-            "  try { $ws2 = New-Object -ComObject WScript.Shell; $appProcs = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*CongresoApp*' }; foreach ($ap in $appProcs) { $null = $ws2.AppActivate($ap.Id) } } catch {}",
-            "}",
-        ]
-        _ejecutar_ps_oculto("\n".join(lineas), timeout=None)
-
     def reproducir_presentacion(self, ruta_rel):
         _, _, ruta_activa = cargar_datos_congreso()
         carpeta_abs = os.path.join(ruta_activa, ruta_rel or "PPT")
@@ -982,12 +962,22 @@ class ApiBridge:
         ext = os.path.splitext(archivo)[1].lower()
         nombre_archivo = os.path.basename(archivo)
         nombre_sin_ext = os.path.splitext(nombre_archivo)[0]
-        creationflags_oculto = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
         try:
             if SISTEMA == "Windows":
                 if ext in (".pptx", ".pptm", ".ppt", ".ppsx", ".pps"):
-                    self._reproducir_ppt_moderador_windows(archivo)
+                    pp_exe = _buscar_powerpoint_exe()
+                    if pp_exe:
+                        proc = subprocess.Popen([pp_exe, "/S", archivo])
+                        time.sleep(1.5)
+                        self._traer_ventana_a_primer_plano(nombre_sin_ext)
+                        self._traer_ventana_a_primer_plano("PowerPoint")
+                        proc.wait()
+                    else:
+                        os.startfile(archivo)
+                        time.sleep(1.5)
+                        self._traer_ventana_a_primer_plano(nombre_sin_ext)
+                        self._traer_ventana_a_primer_plano("PowerPoint")
                 elif ext == ".pdf":
                     edge_paths = [
                         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -995,44 +985,34 @@ class ApiBridge:
                     ]
                     edge_exe = next((p for p in edge_paths if os.path.exists(p)), None)
                     if edge_exe:
-                        proc = subprocess.Popen(
-                            [edge_exe, "--new-window", "--start-fullscreen", archivo],
-                            creationflags=creationflags_oculto,
-                        )
-                        time.sleep(0.8)
-                        self._activar_ventana_por_titulo_o_proceso(nombre_sin_ext)
+                        proc = subprocess.Popen([edge_exe, "--new-window", "--start-fullscreen", archivo])
+                        time.sleep(1.0)
+                        self._traer_ventana_a_primer_plano(nombre_sin_ext)
                         proc.wait()
                     else:
                         os.startfile(archivo)
-                        time.sleep(0.8)
-                        self._activar_ventana_por_titulo_o_proceso(nombre_sin_ext)
+                        time.sleep(1.0)
+                        self._traer_ventana_a_primer_plano(nombre_sin_ext)
                 elif ext in (".mp4", ".mov", ".avi", ".mkv", ".wmv", ".m4v"):
                     wmplayer = r"C:\Program Files\Windows Media Player\wmplayer.exe"
                     if os.path.exists(wmplayer):
-                        proc = subprocess.Popen(
-                            [wmplayer, "/fullscreen", archivo],
-                            creationflags=creationflags_oculto,
-                        )
-                        time.sleep(0.8)
-                        self._activar_ventana_por_titulo_o_proceso(nombre_sin_ext)
+                        proc = subprocess.Popen([wmplayer, "/fullscreen", archivo])
+                        time.sleep(1.0)
+                        self._traer_ventana_a_primer_plano(nombre_sin_ext)
                         proc.wait()
                     else:
                         os.startfile(archivo)
-                        time.sleep(0.8)
-                        self._activar_ventana_por_titulo_o_proceso(nombre_sin_ext)
+                        time.sleep(1.0)
+                        self._traer_ventana_a_primer_plano(nombre_sin_ext)
                 elif ext == ".exe":
-                    proc = subprocess.Popen(
-                        [archivo],
-                        cwd=os.path.dirname(archivo),
-                        creationflags=creationflags_oculto,
-                    )
-                    time.sleep(0.6)
-                    self._activar_ventana_por_titulo_o_proceso(nombre_sin_ext)
+                    proc = subprocess.Popen([archivo], cwd=os.path.dirname(archivo))
+                    time.sleep(0.8)
+                    self._traer_ventana_a_primer_plano(nombre_sin_ext)
                     proc.wait()
                 else:
                     os.startfile(archivo)
-                    time.sleep(0.8)
-                    self._activar_ventana_por_titulo_o_proceso(nombre_sin_ext)
+                    time.sleep(1.0)
+                    self._traer_ventana_a_primer_plano(nombre_sin_ext)
 
                 self._traer_ventana_agenda_al_frente()
             else:

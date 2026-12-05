@@ -102,26 +102,50 @@
         .btn-valex-green { background: linear-gradient(to right, #029666, #48d6a8); border: none; color: #fff; font-weight: 600; }
         .btn-valex-purple { background: linear-gradient(to right, #6d28d9, #a855f7); border: none; color: #fff; font-weight: 600; }
         .btn-valex-blue:hover, .btn-valex-green:hover, .btn-valex-purple:hover { color: #fff; opacity: 0.92; }
-        .btn-play-circle {
-            width: 40px;
-            height: 40px;
+        .btn-play-glossy {
+            width: 44px;
+            height: 44px;
             border-radius: 50%;
-            background: linear-gradient(135deg, #029666, #48d6a8);
-            border: 2px solid rgba(255, 255, 255, 0.25);
-            color: #ffffff;
+            position: relative;
+            padding: 0;
+            border: 2px solid #cbd5e1;
+            background:
+                radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.22) 26%, rgba(15, 23, 42, 0.65) 68%, rgba(9, 13, 22, 0.95) 100%);
+            box-shadow:
+                inset 0 2px 4px rgba(255, 255, 255, 0.65),
+                inset 0 -4px 8px rgba(0, 0, 0, 0.75),
+                0 0 0 2px rgba(71, 85, 105, 0.55),
+                0 6px 14px rgba(0, 0, 0, 0.55);
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.15rem;
-            padding: 0;
-            box-shadow: 0 3px 10px rgba(2, 150, 102, 0.45);
-            transition: transform 0.14s ease, box-shadow 0.14s ease;
+            cursor: pointer;
             flex-shrink: 0;
+            transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
         }
-        .btn-play-circle:hover {
+        .btn-play-glossy::before {
+            content: "";
+            position: absolute;
+            top: 4px;
+            left: 7px;
+            width: 24px;
+            height: 12px;
+            border-radius: 50%;
+            background: linear-gradient(to bottom, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0.05));
+            transform: rotate(-18deg);
+            pointer-events: none;
+        }
+        .btn-play-glossy:hover {
             transform: scale(1.07);
-            box-shadow: 0 5px 14px rgba(72, 214, 168, 0.65);
-            color: #ffffff;
+            border-color: #ffffff;
+            box-shadow:
+                inset 0 2px 5px rgba(255, 255, 255, 0.85),
+                inset 0 -4px 8px rgba(0, 0, 0, 0.75),
+                0 0 0 2px rgba(148, 163, 184, 0.85),
+                0 8px 18px rgba(0, 0, 0, 0.7);
+        }
+        .btn-play-glossy:active {
+            transform: scale(0.97);
         }
         .sesion-bloque {
             border-radius: 10px;
@@ -384,7 +408,7 @@ function subirPresentacionNativa(rutaRelativa) {
 }
 
 function reproducirPresentacion(rutaRelativa) {
-    mostrarAlerta('Iniciando presentación en primer plano...', true);
+    mostrarAlerta('Abriendo presentación en primer plano...', true);
     window.pywebview.api.reproducir_presentacion(rutaRelativa).then(data => {
         if (!data) return;
         mostrarAlerta(data.mensaje, data.ok);
@@ -478,10 +502,12 @@ function renderizarAgenda(d) {
                 : `<span class="cartel-estado cartel-pendiente"><i class="bi bi-hourglass-split"></i> PENDIENTE</span>`;
 
             const playDelanteHtml = p.tiene_ppt
-                ? `<button type="button" class="btn-play-circle"
+                ? `<button type="button" class="btn-play-glossy"
                            title="Reproducir presentación en primer plano de ${escHtml(p.ponente)}"
                            onclick='reproducirPresentacion(${JSON.stringify(p.ruta_carpeta)})'>
-                       <i class="bi bi-play-fill" style="margin-left: 2px;"></i>
+                       <svg width="18" height="18" viewBox="0 0 24 24" style="margin-left: 3px; filter: drop-shadow(0 1px 1px rgba(255,255,255,0.35));">
+                           <polygon points="6,4 20,12 6,20" fill="#1e242d" stroke="#d1d5db" stroke-width="2" stroke-linejoin="round"/>
+                       </svg>
                    </button>`
                 : `<div style="width: 36px; height: 36px; border-radius: 50%; background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.35); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
                        <i class="bi bi-person-fill text-info"></i>

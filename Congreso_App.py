@@ -641,6 +641,25 @@ def _maximizar_ventana_agenda_windows():
         pass
 
 
+def _extraer_minutos_hora(valor):
+    if valor is None:
+        return None
+    if isinstance(valor, dt.datetime):
+        return valor.hour * 60 + valor.minute
+    if isinstance(valor, dt.time):
+        return valor.hour * 60 + valor.minute
+    s = str(valor).replace("\xa0", " ").strip()
+    if not s:
+        return None
+    m = re.search(r"\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b", s)
+    if m:
+        hh = int(m.group(1))
+        mm = int(m.group(2))
+        if 0 <= hh <= 23 and 0 <= mm <= 59:
+            return hh * 60 + mm
+    return None
+
+
 class ApiBridge:
     def __init__(self, window):
         self._window = window
@@ -683,6 +702,7 @@ class ApiBridge:
 
             col_sala = config.get("nivel_1") or buscar_columna(columnas_raw, ["sala"])
             col_dia = config.get("nivel_2") or buscar_columna(columnas_raw, ["dia", "fecha"])
+            col_hora_inicio = buscar_columna(columnas_raw, ["hora inicio", "hora_inicio", "inicio", "hora"])
             col_titulo_ponencia = buscar_columna(columnas_raw, ["titulo ponencia", "ponencia", "comunicacion", "titulo charla"])
             formato_dia_nn = bool(config.get("formato_dia_nn", True))
 
@@ -703,6 +723,7 @@ class ApiBridge:
                     sala_val = ""
                 raw_dia = row[col_dia] if (col_dia and col_dia in row) else ""
                 dia_val = formatear_dia_valor(raw_dia) if (col_dia and formato_dia_nn) else (str(raw_dia).strip() or "Sin Día")
+                min_inicio = _extraer_minutos_hora(row[col_hora_inicio]) if (col_hora_inicio and col_hora_inicio in row) else None
 
                 if dia_val and dia_val not in dias_unicos:
                     dias_unicos.append(dia_val)
@@ -723,6 +744,7 @@ class ApiBridge:
                         "ruta_sesion": ruta_sesion,
                         "sala": sala_val,
                         "dia": dia_val,
+                        "min_inicio": min_inicio,
                         "campos_nivel_3": campos_n3,
                         "texto_busqueda": texto_sesion,
                         "ponentes": [],
@@ -732,6 +754,8 @@ class ApiBridge:
                     sesiones_agrupadas.append(sesion_obj)
                 else:
                     sesion_obj = sesiones_map[ruta_sesion]
+                    if sesion_obj["min_inicio"] is None and min_inicio is not None:
+                        sesion_obj["min_inicio"] = min_inicio
 
                 participantes = obtener_participantes_fila(row, columnas_raw, config) or ["Sin ponente"]
                 detalle_extra = str(row[col_titulo_ponencia]).replace("\xa0", " ").strip() if (col_titulo_ponencia and col_titulo_ponencia in row) else ""
@@ -890,17 +914,15 @@ class ApiBridge:
         ruta_bk_copia = copiar_a_backup_local_sin_borrar(ruta_rel, nombre_seguro, destino_ppt_abs)
         crear_acceso_directo_escritorio()
 
-        # Al cargar como ADMIN, abrir a pantalla completa/vista moderador para mostrar o probar
         if SISTEMA == "Windows":
             self._reproducir_ppt_moderador_windows(destino_ppt_abs)
-            self._traer_ventana_agenda_al_frente()
 
         num_archivos = contar_archivos_en_carpeta(carpeta_destino)
         return {
             "ok": True,
             "ruta_carpeta": ruta_rel,
             "num_archivos": num_archivos,
-            "mensaje": f"Presentacion '{nombre_seguro}' cargada y mostrada en {ruta_rel} (backup en {ruta_bk_copia}).",
+            "mensaje": f"Presentacion '{nombre_seguro}' cargada y mostrada en {ruta_rel} (backup en {ruta_bk_copia}). Continua en esta sesion.",
         }
 
     def _obtener_primer_archivo_presentacion(self, carpeta_abs):
@@ -928,6 +950,33 @@ class ApiBridge:
                     return ruta_f
         return archivos[0][0]
 
+    def _ocultar_o_enviar_agenda_atras_windows(self):
+        if SISTEMA != "Windows":
+            return
+        try:
+            cmd = (
+                "Add-Type @'\n"
+                "using System;\n"
+                "using System.Runtime.InteropServices;\n"
+                "public class WinBack {\n"
+                "  [DllImport(\"user32.dll\")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);\n"
+                "  [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);\n"
+                "  public static readonly IntPtr HWND_BOTTOM = new IntPtr(1);\n"
+                "  public const uint SWP_NOSIZE = 0x0001;\n"
+                "  public const uint SWP_NOMOVE = 0x0002;\n"
+                "  public const uint SWP_NOACTIVATE = 0x0010;\n"
+                "}\n"
+                "'@; "
+                "$procs = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*CongresoApp*' }; "
+                "foreach ($p in $procs) { "
+                "  [WinBack]::SetWindowPos($p.MainWindowHandle, [WinBack]::HWND_BOTTOM, 0, 0, 0, 0, [WinBack]::SWP_NOMOVE -bor [WinBack]::SWP_NOSIZE -bor [WinBack]::SWP_NOACTIVATE) | Out-Null; "
+                "  [WinBack]::ShowWindow($p.MainWindowHandle, 6) | Out-Null "
+                "}"
+            )
+            _ejecutar_ps_oculto(cmd, timeout=4)
+        except Exception:
+            pass
+
     def _traer_ventana_agenda_al_frente(self):
         if SISTEMA != "Windows":
             return
@@ -939,11 +988,18 @@ class ApiBridge:
                 "public class WinAgenda {\n"
                 "  [DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr hWnd);\n"
                 "  [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);\n"
+                "  [DllImport(\"user32.dll\")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);\n"
+                "  public static readonly IntPtr HWND_TOP = new IntPtr(0);\n"
+                "  public const uint SWP_NOSIZE = 0x0001;\n"
+                "  public const uint SWP_NOMOVE = 0x0002;\n"
+                "  public const uint SWP_SHOWWINDOW = 0x0040;\n"
                 "}\n"
                 "'@; "
                 "$procs = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*CongresoApp*' }; "
                 "foreach ($p in $procs) { "
+                "  [WinAgenda]::ShowWindow($p.MainWindowHandle, 9) | Out-Null; "
                 "  [WinAgenda]::ShowWindow($p.MainWindowHandle, 3) | Out-Null; "
+                "  [WinAgenda]::SetWindowPos($p.MainWindowHandle, [WinAgenda]::HWND_TOP, 0, 0, 0, 0, [WinAgenda]::SWP_NOMOVE -bor [WinAgenda]::SWP_NOSIZE -bor [WinAgenda]::SWP_SHOWWINDOW) | Out-Null; "
                 "  [WinAgenda]::SetForegroundWindow($p.MainWindowHandle) | Out-Null "
                 "}"
             )
@@ -952,6 +1008,7 @@ class ApiBridge:
             pass
 
     def _reproducir_ppt_moderador_windows(self, ruta_archivo):
+        self._ocultar_o_enviar_agenda_atras_windows()
         ruta_ps = ruta_archivo.replace("'", "''")
         lineas = [
             "$ErrorActionPreference = 'SilentlyContinue'",
@@ -971,15 +1028,35 @@ class ApiBridge:
             "}",
             "'@",
             "$rutaPpt = '" + ruta_ps + "'",
-            "$pp = $null; $pres = $null; $ssw = $null; $ppYaEstabaAbierto = $false",
+            "$pp = $null; $pres = $null; $ssw = $null",
+            "function AplicarTopmostPowerPoint {",
+            "  param($wsObj, [bool]$enfocar)",
+            "  $ppProcs = Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }",
+            "  foreach ($p in $ppProcs) {",
+            "    [WinTop]::ShowWindow($p.MainWindowHandle, 3) | Out-Null",
+            "    [WinTop]::SetWindowPos($p.MainWindowHandle, [WinTop]::HWND_TOPMOST, 0, 0, 0, 0, [WinTop]::SWP_NOMOVE -bor [WinTop]::SWP_NOSIZE -bor [WinTop]::SWP_SHOWWINDOW) | Out-Null",
+            "    if ($enfocar) {",
+            "      [WinTop]::SetForegroundWindow($p.MainWindowHandle) | Out-Null",
+            "      try { $null = $wsObj.AppActivate($p.Id) } catch {}",
+            "    }",
+            "  }",
+            "}",
+            "function QuitarTopmostPowerPoint {",
+            "  $ppProcs = Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }",
+            "  foreach ($p in $ppProcs) {",
+            "    [WinTop]::SetWindowPos($p.MainWindowHandle, [WinTop]::HWND_NOTOPMOST, 0, 0, 0, 0, [WinTop]::SWP_NOMOVE -bor [WinTop]::SWP_NOSIZE -bor [WinTop]::SWP_SHOWWINDOW) | Out-Null",
+            "  }",
+            "}",
             "try {",
-            "  try { $pp = [System.Runtime.Interopservices.Marshal]::GetActiveObject('PowerPoint.Application'); $ppYaEstabaAbierto = $true } catch { $pp = New-Object -ComObject PowerPoint.Application; $ppYaEstabaAbierto = $false }",
-            "  $pp.Visible = [Microsoft.Office.Core.MsoTriState]::msoTrue",
+            "  try { $pp = [System.Runtime.Interopservices.Marshal]::GetActiveObject('PowerPoint.Application') } catch { $pp = $null }",
+            "  if ($null -eq $pp) {",
+            "    $pp = New-Object -ComObject PowerPoint.Application",
+            "  }",
+            "  $pp.Visible = 1",
             "  foreach ($openPres in @($pp.Presentations)) {",
             "    if ($openPres.FullName -ieq $rutaPpt) {",
             "      try { $openPres.SlideShowWindow.View.Exit() } catch {}",
-            "      $openPres.Saved = [Microsoft.Office.Core.MsoTriState]::msoTrue",
-            "      $openPres.Close()",
+            "      try { $openPres.Close() } catch {}",
             "    }",
             "  }",
             "  $pres = $pp.Presentations.Open($rutaPpt, $false, $false, $true)",
@@ -987,32 +1064,53 @@ class ApiBridge:
             "  $pres.SlideShowSettings.RangeType = 1",
             "  $pres.SlideShowSettings.AdvanceMode = 1",
             "  $numMonitores = ([System.Windows.Forms.Screen]::AllScreens).Count",
-            "  if ($numMonitores -gt 1) { $pp.ShowPresenterView = [Microsoft.Office.Core.MsoTriState]::msoTrue } else { $pp.ShowPresenterView = [Microsoft.Office.Core.MsoTriState]::msoFalse }",
+            "  if ($numMonitores -gt 1) { $pp.ShowPresenterView = 1 } else { $pp.ShowPresenterView = 0 }",
             "  $ssw = $pres.SlideShowSettings.Run()",
-            "  Start-Sleep -Milliseconds 1800",
+            "  Start-Sleep -Milliseconds 1400",
             "  $ws = New-Object -ComObject WScript.Shell",
-            "  $ppProcs = Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }",
-            "  foreach ($p in $ppProcs) {",
-            "    [WinTop]::ShowWindow($p.MainWindowHandle, 3) | Out-Null",
-            "    [WinTop]::SetWindowPos($p.MainWindowHandle, [WinTop]::HWND_TOPMOST, 0, 0, 0, 0, [WinTop]::SWP_NOMOVE -bor [WinTop]::SWP_NOSIZE -bor [WinTop]::SWP_SHOWWINDOW) | Out-Null",
-            "    [WinTop]::SetForegroundWindow($p.MainWindowHandle) | Out-Null",
-            "    [WinTop]::SetWindowPos($p.MainWindowHandle, [WinTop]::HWND_NOTOPMOST, 0, 0, 0, 0, [WinTop]::SWP_NOMOVE -bor [WinTop]::SWP_NOSIZE -bor [WinTop]::SWP_SHOWWINDOW) | Out-Null",
-            "    $null = $ws.AppActivate($p.Id)",
-            "  }",
+            "  AplicarTopmostPowerPoint -wsObj $ws -enfocar $true",
+            "  $ciclosSinPase = 0",
+            "  $iter = 0",
             "  while ($true) {",
-            "    Start-Sleep -Milliseconds 500",
-            "    $activo = $false",
-            "    try { $w = $pres.SlideShowWindow; if ($null -ne $w -and ($w.View.State -eq 1 -or $w.View.State -eq 2)) { $activo = $true } } catch { $activo = $false }",
-            "    if (-not $activo) { break }",
+            "    Start-Sleep -Milliseconds 600",
+            "    $iter++",
+            "    $presAbierta = $false",
+            "    $paseActivo = $false",
+            "    try {",
+            "      $null = $pres.Name",
+            "      $presAbierta = $true",
+            "    } catch { $presAbierta = $false }",
+            "    if (-not $presAbierta) { break }",
+            "    try {",
+            "      $w = $pres.SlideShowWindow",
+            "      if ($null -ne $w) {",
+            "        $st = 0",
+            "        try { $st = [int]$w.View.State } catch { $st = 1 }",
+            "        if ($st -eq 1 -or $st -eq 2 -or $st -eq 3 -or $st -eq 4) {",
+            "          $paseActivo = $true",
+            "          $ciclosSinPase = 0",
+            "          if ($iter -le 6) {",
+            "            AplicarTopmostPowerPoint -wsObj $ws -enfocar ($iter -le 3)",
+            "          }",
+            "        }",
+            "      }",
+            "    } catch {}",
+            "    if (-not $paseActivo) {",
+            "      $ciclosSinPase++",
+            "      if ($ciclosSinPase -ge 3) { break }",
+            "    }",
             "  }",
             "} finally {",
-            "  try { if ($null -ne $pres) { $pres.Saved = [Microsoft.Office.Core.MsoTriState]::msoTrue; $pres.Close() } } catch {}",
-            "  try { if (-not $ppYaEstabaAbierto -and $null -ne $pp -and @($pp.Presentations).Count -eq 0) { $pp.Quit() } } catch {}",
+            "  try { QuitarTopmostPowerPoint } catch {}",
+            "  try { if ($null -ne $pres) { $pres.Close() } } catch {}",
             "  foreach ($obj in @($ssw, $pres, $pp)) { try { if ($null -ne $obj) { [void][System.Runtime.Interopservices.Marshal]::ReleaseComObject($obj) } } catch {} }",
             "  [GC]::Collect(); [GC]::WaitForPendingFinalizers()",
             "}",
         ]
-        _ejecutar_ps_oculto("\n".join(lineas), timeout=None)
+        try:
+            _ejecutar_ps_oculto("\n".join(lineas), timeout=None)
+        finally:
+            self._traer_ventana_agenda_al_frente()
 
     def reproducir_presentacion(self, ruta_rel):
         _, _, ruta_activa = cargar_datos_congreso()
@@ -1030,6 +1128,7 @@ class ApiBridge:
                 if ext in (".pptx", ".pptm", ".ppt", ".ppsx", ".pps"):
                     self._reproducir_ppt_moderador_windows(archivo)
                 elif ext == ".pdf":
+                    self._ocultar_o_enviar_agenda_atras_windows()
                     edge_paths = [
                         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
                         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
@@ -1045,7 +1144,9 @@ class ApiBridge:
                     else:
                         os.startfile(archivo)
                         time.sleep(0.8)
+                    self._traer_ventana_agenda_al_frente()
                 elif ext in (".mp4", ".mov", ".avi", ".mkv", ".wmv", ".m4v"):
+                    self._ocultar_o_enviar_agenda_atras_windows()
                     wmplayer = r"C:\Program Files\Windows Media Player\wmplayer.exe"
                     if os.path.exists(wmplayer):
                         proc = subprocess.Popen(
@@ -1057,7 +1158,9 @@ class ApiBridge:
                     else:
                         os.startfile(archivo)
                         time.sleep(0.8)
+                    self._traer_ventana_agenda_al_frente()
                 elif ext == ".exe":
+                    self._ocultar_o_enviar_agenda_atras_windows()
                     proc = subprocess.Popen(
                         [archivo],
                         cwd=os.path.dirname(archivo),
@@ -1065,11 +1168,12 @@ class ApiBridge:
                     )
                     time.sleep(0.6)
                     proc.wait()
+                    self._traer_ventana_agenda_al_frente()
                 else:
+                    self._ocultar_o_enviar_agenda_atras_windows()
                     os.startfile(archivo)
                     time.sleep(0.8)
-
-                self._traer_ventana_agenda_al_frente()
+                    self._traer_ventana_agenda_al_frente()
             else:
                 subprocess.Popen(["open", archivo])
 

@@ -851,16 +851,46 @@ class ApiBridge:
                     return ruta_f
         return archivos[0][0]
 
+    def _activar_ventana_por_titulo_o_proceso(self, patron_titulo):
+        if SISTEMA != "Windows":
+            return
+        try:
+            patron_ps = patron_titulo.replace("'", "''")
+            ps_script = f"""
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class WinFocus {{
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")]
+    public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+}}
+"@
+$ws = New-Object -ComObject WScript.Shell
+$procs = Get-Process | Where-Object {{ $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*{patron_ps}*' }}
+foreach ($p in $procs) {{
+    [WinFocus]::ShowWindowAsync($p.MainWindowHandle, 3) | Out-Null
+    [WinFocus]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
+    $null = $ws.AppActivate($p.Id)
+}}
+"""
+            subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", ps_script],
+                capture_output=True,
+                timeout=5,
+            )
+        except Exception:
+            pass
+
     def _traer_ventana_agenda_al_frente(self):
         if SISTEMA != "Windows":
             return
         try:
             ps_script = (
                 "$ws = New-Object -ComObject WScript.Shell; "
-                "$procs = Get-Process | Where-Object { $_.MainWindowTitle -like '*CongresoApp*' }; "
-                "foreach ($p in $procs) { "
-                "  if ($p.MainWindowHandle -ne 0) { $null = $ws.AppActivate($p.Id) } "
-                "}"
+                "$procs = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*CongresoApp*' }; "
+                "foreach ($p in $procs) { $null = $ws.AppActivate($p.Id) }"
             )
             subprocess.run(
                 ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps_script],
@@ -879,6 +909,7 @@ class ApiBridge:
 
         ext = os.path.splitext(archivo)[1].lower()
         nombre_archivo = os.path.basename(archivo)
+        nombre_sin_ext = os.path.splitext(nombre_archivo)[0]
 
         try:
             if SISTEMA == "Windows":
@@ -891,18 +922,25 @@ try {{
     $pp = New-Object -ComObject PowerPoint.Application
     $pp.Visible = [Microsoft.Office.Core.MsoTriState]::msoTrue
     $pres = $pp.Presentations.Open('{ruta_ps}', $false, $false, $true)
-    $null = $pres.SlideShowSettings.Run()
+    $ssw = $pres.SlideShowSettings.Run()
+    Start-Sleep -Milliseconds 400
+    try {{ $ssw.Activate() }} catch {{}}
+    $ws = New-Object -ComObject WScript.Shell
+    $ppProc = Get-Process -Name "POWERPNT" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($ppProc) {{ $null = $ws.AppActivate($ppProc.Id) }}
     while ($true) {{
-        Start-Sleep -Milliseconds 600
+        Start-Sleep -Milliseconds 500
         try {{
-            $null = $pres.SlideShowWindow.View.CurrentShowPosition
+            $pos = $pres.SlideShowWindow.View.CurrentShowPosition
+            if ($pos -lt 1) {{ break }}
         }} catch {{
             break
         }}
         if ($pres.SlideShowWindow -eq $null) {{ break }}
     }}
 }} catch {{
-    Start-Process -FilePath '{ruta_ps}' -Wait
+    $p = Start-Process -FilePath '{ruta_ps}' -PassThru
+    if ($p) {{ $p.WaitForExit() }}
 }} finally {{
     try {{ if ($pres -ne $null) {{ $pres.Close() }} }} catch {{}}
     try {{
@@ -923,22 +961,39 @@ try {{
                     edge_exe = next((p for p in edge_paths if os.path.exists(p)), None)
                     if edge_exe:
                         proc = subprocess.Popen([edge_exe, "--start-fullscreen", archivo])
+                        import time
+                        time.sleep(0.8)
+                        self._activar_ventana_por_titulo_o_proceso(nombre_sin_ext)
                         proc.wait()
                     else:
-                        proc = subprocess.Popen(["cmd", "/c", "start", "/max", "/wait", "", archivo], shell=False)
-                        proc.wait()
+                        os.startfile(archivo)
+                        import time
+                        time.sleep(0.8)
+                        self._activar_ventana_por_titulo_o_proceso(nombre_sin_ext)
                 elif ext in (".mp4", ".mov", ".avi", ".mkv", ".wmv", ".m4v"):
                     wmplayer = r"C:\Program Files\Windows Media Player\wmplayer.exe"
                     if os.path.exists(wmplayer):
                         proc = subprocess.Popen([wmplayer, "/fullscreen", archivo])
+                        import time
+                        time.sleep(0.8)
+                        self._activar_ventana_por_titulo_o_proceso(nombre_sin_ext)
                         proc.wait()
                     else:
                         os.startfile(archivo)
+                        import time
+                        time.sleep(0.8)
+                        self._activar_ventana_por_titulo_o_proceso(nombre_sin_ext)
                 elif ext == ".exe":
                     proc = subprocess.Popen([archivo], cwd=os.path.dirname(archivo))
+                    import time
+                    time.sleep(0.6)
+                    self._activar_ventana_por_titulo_o_proceso(nombre_sin_ext)
                     proc.wait()
                 else:
                     os.startfile(archivo)
+                    import time
+                    time.sleep(0.8)
+                    self._activar_ventana_por_titulo_o_proceso(nombre_sin_ext)
 
                 self._traer_ventana_agenda_al_frente()
             else:
@@ -946,7 +1001,7 @@ try {{
 
             return {
                 "ok": True,
-                "mensaje": f"Finalizada '{nombre_archivo}'. Has vuelto a la agenda.",
+                "mensaje": f"Presentación '{nombre_archivo}' finalizada. De vuelta en la agenda.",
             }
         except Exception as e:
             self._traer_ventana_agenda_al_frente()

@@ -362,6 +362,15 @@ function subirPresentacionNativa(rutaRelativa) {
     });
 }
 
+function reproducirPresentacion(rutaRelativa) {
+    mostrarAlerta('Iniciando presentación a pantalla completa...', true);
+    window.pywebview.api.reproducir_presentacion(rutaRelativa).then(data => {
+        if (!data) return;
+        mostrarAlerta(data.mensaje, data.ok);
+        if (data.ok) setTimeout(recargarDatos, 400);
+    });
+}
+
 function renderizarAgenda(d) {
     ESTADO_APP = d;
     if (!d || !d.ok || !d.config_cargada) {
@@ -447,8 +456,16 @@ function renderizarAgenda(d) {
                 ? `<span class="cartel-estado cartel-cargada"><i class="bi bi-check-circle-fill"></i> CARGADA (${p.num_archivos})</span>`
                 : `<span class="cartel-estado cartel-pendiente"><i class="bi bi-hourglass-split"></i> PENDIENTE</span>`;
 
-            const subirHtml = ES_ADMIN
+            const playHtml = p.tiene_ppt
                 ? `<button type="button" class="btn btn-sm btn-valex-green px-3"
+                           title="Reproducir presentación a pantalla completa de ${escHtml(p.ponente)}"
+                           onclick='reproducirPresentacion(${JSON.stringify(p.ruta_carpeta)})'>
+                       <i class="bi bi-play-fill me-1"></i> Play
+                   </button>`
+                : '';
+
+            const subirHtml = ES_ADMIN
+                ? `<button type="button" class="btn btn-sm btn-outline-success px-3"
                            title="Subir presentación a la subcarpeta de ${escHtml(p.ponente)}"
                            onclick='subirPresentacionNativa(${JSON.stringify(p.ruta_carpeta)})'>
                        <i class="bi bi-upload me-1"></i> Subir
@@ -471,6 +488,7 @@ function renderizarAgenda(d) {
                     </div>
                     <div class="d-flex align-items-center flex-wrap gap-2">
                         ${estadoHtml}
+                        ${playHtml}
                         <button type="button" class="btn btn-sm btn-valex-blue px-3"
                                 onclick='abrirRuta(${JSON.stringify(p.ruta_carpeta)}, ${ES_ADMIN ? 'true' : 'false'})'>
                             <i class="bi bi-folder2-open me-1"></i> Subcarpeta

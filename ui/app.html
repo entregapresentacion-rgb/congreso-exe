@@ -16,10 +16,10 @@
             --text-main: #ffffff;
             --text-muted: #94a3b8;
         }
-        * {
-            box-sizing: border-box;
-        }
-        body {
+        * { box-sizing: border-box; }
+        html, body {
+            width: 100%;
+            min-height: 100vh;
             background-color: var(--bg-body);
             color: var(--text-main);
             font-family: 'Roboto', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -31,6 +31,7 @@
             background-color: var(--bg-card);
             border-bottom: 1px solid var(--border-color);
             padding: 12px 20px;
+            width: 100%;
         }
         .brand-logo {
             display: flex;
@@ -60,7 +61,7 @@
             padding: 7px 14px;
             color: #fff;
             font-size: 0.86rem;
-            width: 300px;
+            width: 320px;
             max-width: 100%;
         }
         .valex-search:focus { outline: none; border-color: #00b9ff; box-shadow: 0 0 0 2px rgba(0, 185, 255, 0.18); }
@@ -86,6 +87,7 @@
             border: 1px solid var(--border-color);
             border-radius: 8px;
             box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+            width: 100%;
         }
         .valex-card-header {
             padding: 16px 20px;
@@ -109,56 +111,13 @@
         .btn-valex-purple { background: linear-gradient(to right, #6d28d9, #a855f7); border: none; color: #fff; font-weight: 600; }
         .btn-valex-blue:hover, .btn-valex-green:hover, .btn-valex-purple:hover { color: #fff; opacity: 0.92; }
         .btn-play-glossy {
-            width: 44px;
-            height: 44px;
-            border-radius: 50%;
-            position: relative;
-            padding: 0;
+            width: 44px; height: 44px; border-radius: 50%; position: relative; padding: 0;
             border: 2px solid #cbd5e1;
-            background:
-                radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.24) 26%, rgba(15, 23, 42, 0.65) 68%, rgba(9, 13, 22, 0.95) 100%);
-            box-shadow:
-                inset 0 2px 4px rgba(255, 255, 255, 0.65),
-                inset 0 -4px 8px rgba(0, 0, 0, 0.75),
-                0 0 0 2px rgba(71, 85, 105, 0.55),
-                0 6px 14px rgba(0, 0, 0, 0.55);
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            flex-shrink: 0;
-            transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+            background: radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.24) 26%, rgba(15, 23, 42, 0.65) 68%, rgba(9, 13, 22, 0.95) 100%);
+            box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.65), inset 0 -4px 8px rgba(0, 0, 0, 0.75), 0 0 0 2px rgba(71, 85, 105, 0.55), 0 6px 14px rgba(0, 0, 0, 0.55);
+            display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
         }
-        .btn-play-glossy::before {
-            content: "";
-            position: absolute;
-            top: 4px;
-            left: 7px;
-            width: 24px;
-            height: 12px;
-            border-radius: 50%;
-            background: linear-gradient(to bottom, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0.05));
-            transform: rotate(-18deg);
-            pointer-events: none;
-        }
-        .btn-play-glossy:hover {
-            transform: scale(1.07);
-            border-color: #ffffff;
-            box-shadow:
-                inset 0 2px 5px rgba(255, 255, 255, 0.85),
-                inset 0 -4px 8px rgba(0, 0, 0, 0.75),
-                0 0 0 2px rgba(148, 163, 184, 0.85),
-                0 8px 18px rgba(0, 0, 0, 0.7);
-        }
-        .btn-play-glossy:active {
-            transform: scale(0.97);
-        }
-        .sesion-bloque {
-            border-radius: 10px;
-            margin-bottom: 18px;
-            overflow: hidden;
-            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
-        }
+        .sesion-bloque { border-radius: 10px; margin-bottom: 18px; overflow: hidden; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28); }
         .sesion-bloque.tema-0 { background-color: #192642; border: 1px solid rgba(56, 189, 248, 0.35); border-left: 5px solid #00b9ff; }
         .sesion-bloque.tema-0 .sesion-header { background: linear-gradient(90deg, rgba(1, 98, 232, 0.34), rgba(0, 185, 255, 0.12)); }
         .sesion-bloque.tema-1 { background-color: #211e3d; border: 1px solid rgba(168, 85, 247, 0.35); border-left: 5px solid #a855f7; }
@@ -167,57 +126,12 @@
         .sesion-bloque.tema-2 .sesion-header { background: linear-gradient(90deg, rgba(13, 148, 136, 0.34), rgba(45, 212, 191, 0.12)); }
         .sesion-bloque.tema-3 { background-color: #2d2336; border: 1px solid rgba(244, 114, 182, 0.35); border-left: 5px solid #f472b6; }
         .sesion-bloque.tema-3 .sesion-header { background: linear-gradient(90deg, rgba(190, 24, 93, 0.32), rgba(244, 114, 182, 0.12)); }
-        .sesion-header {
-            padding: 16px 20px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 12px;
-        }
-        .sesion-meta-chip {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            background: rgba(15, 23, 42, 0.72);
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            border-radius: 8px;
-            padding: 6px 12px;
-            font-size: 0.98rem;
-            line-height: 1.3;
-            color: #ffffff;
-        }
-        .sesion-ruta-texto {
-            font-size: 0.92rem;
-            color: #e2e8f0;
-            margin-top: 6px;
-            word-break: break-all;
-        }
+        .sesion-header { padding: 16px 20px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .sesion-meta-chip { display: inline-flex; align-items: center; gap: 6px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px; padding: 6px 12px; font-size: 0.98rem; line-height: 1.3; color: #ffffff; }
+        .sesion-ruta-texto { font-size: 0.92rem; color: #e2e8f0; margin-top: 6px; word-break: break-all; }
         .sesion-body { padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
-        .ponente-card {
-            background-color: rgba(15, 23, 42, 0.52);
-            border: 1px solid rgba(255, 255, 255, 0.09);
-            border-radius: 8px;
-            padding: 11px 16px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 12px;
-        }
-        .ponente-card:hover { background-color: rgba(15, 23, 42, 0.78); border-color: rgba(56, 189, 248, 0.35); }
-        .cartel-estado {
-            font-size: 0.78rem;
-            font-weight: 700;
-            letter-spacing: 0.5px;
-            text-transform: uppercase;
-            padding: 5px 12px;
-            border-radius: 6px;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-        }
+        .ponente-card { background-color: rgba(15, 23, 42, 0.52); border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 8px; padding: 11px 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .cartel-estado { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; padding: 5px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; }
         .cartel-cargada { background-color: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.5); }
         .cartel-pendiente { background-color: rgba(245, 158, 11, 0.22); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.5); }
     </style>
@@ -250,7 +164,7 @@
         </div>
     </header>
 
-    <div class="container-fluid px-3 px-md-4 pt-4" style="max-width: 1440px;">
+    <div class="container-fluid px-3 px-md-4 pt-4">
 
         <div id="cargandoInicialBox" class="valex-card p-5 text-center my-4">
             <div class="spinner-border text-info mb-3" role="status"></div>
@@ -358,14 +272,12 @@
                         </button>
                     </div>
                 </div>
-
                 <div class="p-3" id="contenedorSesiones"></div>
             </div>
         </div>
     </div>
 
 <script>
-let ESTADO_APP = null;
 let SALA_BLOQUEADA = null;
 let ES_ADMIN = true;
 let CARGA_INICIADA = false;
@@ -376,30 +288,49 @@ function escHtml(s) {
     }[m]));
 }
 
+function fijarVisibilidadEstado(estado) {
+    const cargando = document.getElementById('cargandoInicialBox');
+    const errorBox = document.getElementById('errorCargaBox');
+    const sinConfig = document.getElementById('sinConfigBox');
+    const appBox = document.getElementById('contenidoApp');
+
+    [cargando, errorBox, sinConfig, appBox].forEach(el => {
+        if (!el) return;
+        el.classList.add('d-none');
+        el.style.display = 'none';
+    });
+
+    const destino = {
+        cargando,
+        error: errorBox,
+        sin_config: sinConfig,
+        app: appBox
+    }[estado];
+
+    if (destino) {
+        destino.classList.remove('d-none');
+        destino.style.display = 'block';
+    }
+}
+
 function mostrarErrorCarga(msg) {
-    document.getElementById('cargandoInicialBox').classList.add('d-none');
-    document.getElementById('contenidoApp').classList.add('d-none');
-    document.getElementById('sinConfigBox').classList.add('d-none');
-    const errBox = document.getElementById('errorCargaBox');
-    errBox.classList.remove('d-none');
+    fijarVisibilidadEstado('error');
     document.getElementById('detalleErrorCarga').textContent = String(msg || 'Error desconocido');
 }
 
 function mostrarAlerta(texto, ok = true) {
     const el = document.getElementById('alertaAccion');
     el.className = 'alert mb-4';
+    el.style.display = 'block';
     el.style.background = ok ? 'rgba(2,150,102,0.2)' : 'rgba(249,58,90,0.2)';
     el.style.border = ok ? '1px solid #48d6a8' : '1px solid #f7778c';
     el.style.color = ok ? '#6ee7b7' : '#fda4af';
     el.innerHTML = `<i class="bi ${ok ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill'} me-2"></i>${escHtml(texto)}`;
 }
 
-function irARed() {
-    window.pywebview.api.ir_a_red();
-}
+function irARed() { window.pywebview.api.ir_a_red(); }
 
 function recargarDatos() {
-    document.getElementById('errorCargaBox').classList.add('d-none');
     const txt = document.getElementById('estadoCargaTexto');
     if (txt) txt.textContent = 'Solicitando datos a Python...';
     if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.obtener_datos_agenda) {
@@ -416,14 +347,14 @@ function fijarPuesto() {
     if (!puesto) return;
     window.pywebview.api.fijar_puesto(puesto).then(data => {
         mostrarAlerta(data.mensaje, data.ok);
-        if (data.ok) setTimeout(recargarDatos, 500);
+        if (data.ok) recargarDatos();
     });
 }
 
 function crearArbolCarpetas() {
     window.pywebview.api.crear_carpetas().then(data => {
         mostrarAlerta(data.mensaje, data.ok);
-        if (data.ok) setTimeout(recargarDatos, 700);
+        if (data.ok) recargarDatos();
     });
 }
 
@@ -433,33 +364,42 @@ function abrirRuta(rutaRelativa, crearSiNoExiste = true) {
     });
 }
 
-function abrirRutaPpt() {
-    abrirRuta('PPT', ES_ADMIN);
+function abrirRutaPpt() { abrirRuta('PPT', ES_ADMIN); }
+
+function actualizarEstadoPonenteEnVista(rutaCarpeta, numArchivos) {
+    document.querySelectorAll('.ponente-card').forEach(card => {
+        if (card.getAttribute('data-ruta-carpeta') === rutaCarpeta) {
+            card.setAttribute('data-estado', numArchivos > 0 ? 'cargado' : 'pendiente');
+            const badge = card.querySelector('.cartel-estado');
+            if (badge) {
+                badge.className = 'cartel-estado cartel-cargada';
+                badge.innerHTML = `<i class="bi bi-check-circle-fill"></i> CARGADA (${numArchivos})`;
+            }
+        }
+    });
+    filtrarAgenda();
 }
 
 function subirPresentacionNativa(rutaRelativa) {
     window.pywebview.api.seleccionar_y_subir_presentacion(rutaRelativa).then(data => {
         if (!data || data.cancelado) return;
         mostrarAlerta(data.mensaje, data.ok);
-        if (data.ok) setTimeout(recargarDatos, 500);
+        if (data.ok) {
+            actualizarEstadoPonenteEnVista(data.ruta_carpeta || rutaRelativa, data.num_archivos || 1);
+        }
     });
 }
 
 function reproducirPresentacion(rutaRelativa) {
-    mostrarAlerta('Iniciando presentación en primer plano...', true);
+    mostrarAlerta('Iniciando vista moderador por encima de la agenda...', true);
     window.pywebview.api.reproducir_presentacion(rutaRelativa).then(data => {
         if (!data) return;
         mostrarAlerta(data.mensaje, data.ok);
-        if (data.ok) setTimeout(recargarDatos, 400);
     });
 }
 
 function renderizarAgenda(d) {
     try {
-        document.getElementById('cargandoInicialBox').classList.add('d-none');
-        document.getElementById('errorCargaBox').classList.add('d-none');
-        document.getElementById('sinConfigBox').classList.add('d-none');
-
         if (!d) {
             mostrarErrorCarga('La función obtener_datos_agenda devolvió respuesta vacía.');
             return;
@@ -468,18 +408,15 @@ function renderizarAgenda(d) {
             mostrarErrorCarga(d.error_traceback);
             return;
         }
-
-        ESTADO_APP = d;
         if (!d.ok || !d.config_cargada) {
-            document.getElementById('contenidoApp').classList.add('d-none');
-            document.getElementById('sinConfigBox').classList.remove('d-none');
+            fijarVisibilidadEstado('sin_config');
             if (d && d.ruta_activa) {
                 document.getElementById('rutaBuscadaInfo').textContent = `Ruta buscada: ${d.ruta_activa}`;
             }
             return;
         }
 
-        document.getElementById('contenidoApp').classList.remove('d-none');
+        fijarVisibilidadEstado('app');
 
         SALA_BLOQUEADA = d.sala_restringida || null;
         ES_ADMIN = !!d.es_admin;
@@ -554,9 +491,9 @@ function renderizarAgenda(d) {
 
                 const playDelanteHtml = p.tiene_ppt
                     ? `<button type="button" class="btn-play-glossy"
-                               title="Reproducir presentación en primer plano de ${escHtml(p.ponente)}"
+                               title="Reproducir presentación en vista moderador de ${escHtml(p.ponente)}"
                                onclick='reproducirPresentacion(${JSON.stringify(p.ruta_carpeta)})'>
-                           <svg width="18" height="18" viewBox="0 0 24 24" style="margin-left: 3px; filter: drop-shadow(0 1px 1px rgba(255,255,255,0.35));">
+                           <svg width="18" height="18" viewBox="0 0 24 24" style="margin-left: 3px;">
                                <polygon points="6,4 20,12 6,20" fill="#1e242d" stroke="#d1d5db" stroke-width="2" stroke-linejoin="round"/>
                            </svg>
                        </button>`
@@ -574,6 +511,7 @@ function renderizarAgenda(d) {
 
                 return `
                     <div class="ponente-card"
+                         data-ruta-carpeta="${escHtml(p.ruta_carpeta)}"
                          data-estado="${p.tiene_ppt ? 'cargado' : 'pendiente'}"
                          data-ponente-texto="${escHtml(String(p.texto_busqueda || '').toLowerCase())}">
                         <div class="d-flex align-items-center gap-3">
@@ -664,7 +602,6 @@ function filtrarAgenda() {
         bloque.querySelectorAll('.ponente-card').forEach(card => {
             const estadoCard = card.getAttribute('data-estado') || '';
             const textoPonente = card.getAttribute('data-ponente-texto') || '';
-
             const okEstado = !fltEstado || estadoCard === fltEstado;
             const okTexto = coincideSesion || !q || textoPonente.includes(q);
 
@@ -694,9 +631,7 @@ function filtrarAgenda() {
 function limpiarFiltros() {
     document.getElementById('buscadorGlobal').value = '';
     document.getElementById('flt_dia').value = '';
-    if (!SALA_BLOQUEADA) {
-        document.getElementById('flt_sala').value = '';
-    }
+    if (!SALA_BLOQUEADA) document.getElementById('flt_sala').value = '';
     document.getElementById('flt_estado').value = '';
     filtrarAgenda();
 }
@@ -711,6 +646,7 @@ function arrancarCargaUnaVez() {
 
 window.addEventListener('pywebviewready', arrancarCargaUnaVez);
 window.addEventListener('DOMContentLoaded', function() {
+    fijarVisibilidadEstado('cargando');
     setTimeout(arrancarCargaUnaVez, 250);
     setTimeout(arrancarCargaUnaVez, 900);
 });

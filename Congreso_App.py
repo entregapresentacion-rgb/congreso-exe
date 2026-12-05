@@ -256,7 +256,7 @@ def crear_acceso_directo_escritorio():
                 lineas = [
                     '<?xml version="1.0" encoding="UTF-8"?>',
                     '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
-                    '<plist version="1.0"><dict><key>URL</key><string>',
+                    "<plist version=\"1.0\"><dict><key>URL</key><string>",
                     uri,
                     "</string></dict></plist>",
                 ]
@@ -933,9 +933,9 @@ class ApiBridge:
             "$ErrorActionPreference = 'SilentlyContinue'",
             "Add-Type -AssemblyName System.Windows.Forms",
             "$rutaPpt = '" + ruta_ps + "'",
-            "$pp = $null; $pres = $null; $ssw = $null",
+            "$pp = $null; $pres = $null; $ssw = $null; $ppYaEstabaAbierto = $false",
             "try {",
-            "  try { $pp = [System.Runtime.Interopservices.Marshal]::GetActiveObject('PowerPoint.Application') } catch { $pp = New-Object -ComObject PowerPoint.Application }",
+            "  try { $pp = [System.Runtime.Interopservices.Marshal]::GetActiveObject('PowerPoint.Application'); $ppYaEstabaAbierto = $true } catch { $pp = New-Object -ComObject PowerPoint.Application; $ppYaEstabaAbierto = $false }",
             "  $pp.Visible = [Microsoft.Office.Core.MsoTriState]::msoTrue",
             "  foreach ($openPres in @($pp.Presentations)) {",
             "    if ($openPres.FullName -ieq $rutaPpt) {",
@@ -951,20 +951,20 @@ class ApiBridge:
             "  $numMonitores = ([System.Windows.Forms.Screen]::AllScreens).Count",
             "  if ($numMonitores -gt 1) { $pp.ShowPresenterView = [Microsoft.Office.Core.MsoTriState]::msoTrue } else { $pp.ShowPresenterView = [Microsoft.Office.Core.MsoTriState]::msoFalse }",
             "  $ssw = $pres.SlideShowSettings.Run()",
-            "  Start-Sleep -Milliseconds 600",
+            "  Start-Sleep -Milliseconds 1400",
             "  try { if ($null -ne $ssw) { $ssw.Activate() } } catch {}",
             "  $ws = New-Object -ComObject WScript.Shell",
             "  $ppProc = Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1",
             "  if ($ppProc) { $null = $ws.AppActivate($ppProc.Id) }",
             "  while ($true) {",
-            "    Start-Sleep -Milliseconds 350",
+            "    Start-Sleep -Milliseconds 500",
             "    $activo = $false",
             "    try { $w = $pres.SlideShowWindow; if ($null -ne $w -and ($w.View.State -eq 1 -or $w.View.State -eq 2)) { $activo = $true } } catch { $activo = $false }",
             "    if (-not $activo) { break }",
             "  }",
             "} finally {",
-            "  try { if ($null -ne $pres) { try { $pres.SlideShowWindow.View.Exit() } catch {}; Start-Sleep -Milliseconds 200; $pres.Saved = [Microsoft.Office.Core.MsoTriState]::msoTrue; $pres.Close() } } catch {}",
-            "  try { if ($null -ne $pp -and @($pp.Presentations).Count -eq 0) { $pp.Quit() } } catch {}",
+            "  try { if ($null -ne $pres) { $pres.Saved = [Microsoft.Office.Core.MsoTriState]::msoTrue; $pres.Close() } } catch {}",
+            "  try { if (-not $ppYaEstabaAbierto -and $null -ne $pp -and @($pp.Presentations).Count -eq 0) { $pp.Quit() } } catch {}",
             "  foreach ($obj in @($ssw, $pres, $pp)) { try { if ($null -ne $obj) { [void][System.Runtime.Interopservices.Marshal]::ReleaseComObject($obj) } } catch {} }",
             "  [GC]::Collect(); [GC]::WaitForPendingFinalizers()",
             "  try { $ws2 = New-Object -ComObject WScript.Shell; $appProcs = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*CongresoApp*' }; foreach ($ap in $appProcs) { $null = $ws2.AppActivate($ap.Id) } } catch {}",
@@ -1044,42 +1044,4 @@ class ApiBridge:
             }
         except Exception as e:
             self._traer_ventana_agenda_al_frente()
-            return {"ok": False, "mensaje": f"Error al reproducir '{nombre_archivo}': {e}"}
-
-
-def limpiar_bloqueo_al_salir(ruta_archivo_bloqueo):
-    try:
-        if ruta_archivo_bloqueo and os.path.exists(ruta_archivo_bloqueo):
-            os.remove(ruta_archivo_bloqueo)
-    except Exception:
-        pass
-
-
-if __name__ == "__main__":
-    cfg, _, _ = cargar_datos_congreso()
-    try:
-        obtener_ruta_backup_local()
-        crear_acceso_directo_escritorio()
-    except Exception:
-        pass
-
-    ruta_bloq = cfg.get("_ruta_puesto_sesion") if cfg else None
-    limpiar_bloqueo_al_salir(ruta_bloq)
-
-    window = webview.create_window("CongresoApp | Agenda por Sesiones", html=HTML_APP, width=1360, height=860)
-    api = ApiBridge(window)
-    window.expose(
-        api.ir_a_red,
-        api.ir_a_agenda,
-        api.obtener_estado_red,
-        api.obtener_datos_agenda,
-        api.fijar_puesto,
-        api.crear_carpetas,
-        api.abrir_ruta,
-        api.seleccionar_y_subir_presentacion,
-        api.reproducir_presentacion,
-    )
-    try:
-        webview.start()
-    finally:
-        limpiar_bloqueo_al_salir(ruta_bloq)
+            return {"ok": False, "mensaje

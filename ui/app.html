@@ -102,6 +102,27 @@
         .btn-valex-green { background: linear-gradient(to right, #029666, #48d6a8); border: none; color: #fff; font-weight: 600; }
         .btn-valex-purple { background: linear-gradient(to right, #6d28d9, #a855f7); border: none; color: #fff; font-weight: 600; }
         .btn-valex-blue:hover, .btn-valex-green:hover, .btn-valex-purple:hover { color: #fff; opacity: 0.92; }
+        .btn-play-circle {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #029666, #48d6a8);
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            color: #ffffff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.15rem;
+            padding: 0;
+            box-shadow: 0 3px 10px rgba(2, 150, 102, 0.45);
+            transition: transform 0.14s ease, box-shadow 0.14s ease;
+            flex-shrink: 0;
+        }
+        .btn-play-circle:hover {
+            transform: scale(1.07);
+            box-shadow: 0 5px 14px rgba(72, 214, 168, 0.65);
+            color: #ffffff;
+        }
         .sesion-bloque {
             border-radius: 10px;
             margin-bottom: 18px;
@@ -363,7 +384,7 @@ function subirPresentacionNativa(rutaRelativa) {
 }
 
 function reproducirPresentacion(rutaRelativa) {
-    mostrarAlerta('Iniciando presentación a pantalla completa...', true);
+    mostrarAlerta('Iniciando presentación en primer plano...', true);
     window.pywebview.api.reproducir_presentacion(rutaRelativa).then(data => {
         if (!data) return;
         mostrarAlerta(data.mensaje, data.ok);
@@ -456,16 +477,18 @@ function renderizarAgenda(d) {
                 ? `<span class="cartel-estado cartel-cargada"><i class="bi bi-check-circle-fill"></i> CARGADA (${p.num_archivos})</span>`
                 : `<span class="cartel-estado cartel-pendiente"><i class="bi bi-hourglass-split"></i> PENDIENTE</span>`;
 
-            const playHtml = p.tiene_ppt
-                ? `<button type="button" class="btn btn-sm btn-valex-green px-3"
-                           title="Reproducir presentación a pantalla completa de ${escHtml(p.ponente)}"
+            const playDelanteHtml = p.tiene_ppt
+                ? `<button type="button" class="btn-play-circle"
+                           title="Reproducir presentación en primer plano de ${escHtml(p.ponente)}"
                            onclick='reproducirPresentacion(${JSON.stringify(p.ruta_carpeta)})'>
-                       <i class="bi bi-play-fill me-1"></i> Play
+                       <i class="bi bi-play-fill" style="margin-left: 2px;"></i>
                    </button>`
-                : '';
+                : `<div style="width: 36px; height: 36px; border-radius: 50%; background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.35); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                       <i class="bi bi-person-fill text-info"></i>
+                   </div>`;
 
             const subirHtml = ES_ADMIN
-                ? `<button type="button" class="btn btn-sm btn-outline-success px-3"
+                ? `<button type="button" class="btn btn-sm btn-valex-green px-3"
                            title="Subir presentación a la subcarpeta de ${escHtml(p.ponente)}"
                            onclick='subirPresentacionNativa(${JSON.stringify(p.ruta_carpeta)})'>
                        <i class="bi bi-upload me-1"></i> Subir
@@ -477,18 +500,15 @@ function renderizarAgenda(d) {
                      data-estado="${p.tiene_ppt ? 'cargado' : 'pendiente'}"
                      data-ponente-texto="${escHtml(String(p.texto_busqueda || '').toLowerCase())}">
                     <div class="d-flex align-items-center gap-3">
-                        <div style="width: 36px; height: 36px; border-radius: 50%; background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.35); display: flex; align-items: center; justify-content: center;">
-                            <i class="bi bi-person-fill text-info"></i>
-                        </div>
+                        ${playDelanteHtml}
                         <div>
-                            <div class="fw-bold text-white" style="font-size: 0.98rem;">${escHtml(p.ponente)}</div>
+                            <div class="fw-bold text-white" style="font-size: 1.02rem;">${escHtml(p.ponente)}</div>
                             ${p.detalle_extra ? `<div class="small" style="color: var(--text-muted);">${escHtml(p.detalle_extra)}</div>` : ''}
                             <div class="small text-secondary"><code>${escHtml(p.ruta_carpeta)}</code></div>
                         </div>
                     </div>
                     <div class="d-flex align-items-center flex-wrap gap-2">
                         ${estadoHtml}
-                        ${playHtml}
                         <button type="button" class="btn btn-sm btn-valex-blue px-3"
                                 onclick='abrirRuta(${JSON.stringify(p.ruta_carpeta)}, ${ES_ADMIN ? 'true' : 'false'})'>
                             <i class="bi bi-folder2-open me-1"></i> Subcarpeta

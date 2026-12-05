@@ -256,7 +256,7 @@ def crear_acceso_directo_escritorio():
                 lineas = [
                     '<?xml version="1.0" encoding="UTF-8"?>',
                     '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
-                    "<plist version=\"1.0\"><dict><key>URL</key><string>",
+                    '<plist version="1.0"><dict><key>URL</key><string>',
                     uri,
                     "</string></dict></plist>",
                 ]
@@ -763,10 +763,12 @@ class ApiBridge:
                 "ruta_backup": ruta_backup,
             }
         except Exception:
-            self._window.load_html(
-                _render_simple(HTML_ERROR_TEMPLATE, ruta_activa=ruta_activa, detalle_error=traceback.format_exc())
-            )
-            return {"ok": False}
+            return {
+                "ok": False,
+                "config_cargada": False,
+                "ruta_activa": ruta_activa,
+                "error_traceback": traceback.format_exc(),
+            }
 
     def fijar_puesto(self, puesto):
         config, _, _ = cargar_datos_congreso()

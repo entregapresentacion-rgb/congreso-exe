@@ -109,7 +109,8 @@
         .btn-valex-blue { background: linear-gradient(to right, #0162e8, #00b9ff); border: none; color: #fff; font-weight: 600; }
         .btn-valex-green { background: linear-gradient(to right, #029666, #48d6a8); border: none; color: #fff; font-weight: 600; }
         .btn-valex-purple { background: linear-gradient(to right, #6d28d9, #a855f7); border: none; color: #fff; font-weight: 600; }
-        .btn-valex-blue:hover, .btn-valex-green:hover, .btn-valex-purple:hover { color: #fff; opacity: 0.92; }
+        .btn-valex-amber { background: linear-gradient(to right, #d97706, #f59e0b); border: none; color: #fff; font-weight: 600; }
+        .btn-valex-blue:hover, .btn-valex-green:hover, .btn-valex-purple:hover, .btn-valex-amber:hover { color: #fff; opacity: 0.92; }
         .btn-play-glossy {
             width: 44px; height: 44px; border-radius: 50%; position: relative; padding: 0;
             border: 2px solid #cbd5e1;
@@ -152,6 +153,9 @@
             </div>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
+            <button type="button" id="btnProximaHora" class="btn btn-sm btn-valex-amber px-3" onclick="toggleProximaHora()">
+                <i class="bi bi-clock-history me-1"></i> Próximas (+1h)
+            </button>
             <button type="button" class="btn btn-sm btn-valex-purple px-3" onclick="irARed()">
                 <i class="bi bi-hdd-network me-1"></i> Red y Equipos
             </button>
@@ -245,7 +249,7 @@
                 <div class="valex-card-header">
                     <div>
                         <h5 class="valex-card-title">Agenda Englobada por Sesiones</h5>
-                        <div class="valex-card-subtitle">
+                        <div class="valex-card-subtitle" id="subtituloAgenda">
                             Cada sesión agrupa su carpeta de ponencia y subcarpetas individuales por participante
                         </div>
                     </div>
@@ -281,6 +285,7 @@
 let SALA_BLOQUEADA = null;
 let ES_ADMIN = true;
 let CARGA_INICIADA = false;
+let FILTRO_PROXIMA_HORA = false;
 
 function escHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, m => ({
@@ -329,6 +334,34 @@ function mostrarAlerta(texto, ok = true) {
 }
 
 function irARed() { window.pywebview.api.ir_a_red(); }
+
+function formatHoraMin(mins) {
+    const mNorm = ((mins % 1440) + 1440) % 1440;
+    const hh = String(Math.floor(mNorm / 60)).padStart(2, '0');
+    const mm = String(mNorm % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+}
+
+function toggleProximaHora() {
+    FILTRO_PROXIMA_HORA = !FILTRO_PROXIMA_HORA;
+    const btn = document.getElementById('btnProximaHora');
+    const sub = document.getElementById('subtituloAgenda');
+    if (FILTRO_PROXIMA_HORA) {
+        const ahora = new Date();
+        const minActual = ahora.getHours() * 60 + ahora.getMinutes();
+        const minLimite = minActual + 60;
+        btn.classList.remove('btn-valex-amber');
+        btn.classList.add('btn-warning', 'text-dark');
+        btn.innerHTML = `<i class="bi bi-clock-fill me-1"></i> Próximas (${formatHoraMin(minActual)} - ${formatHoraMin(minLimite)})`;
+        sub.innerHTML = `Mostrando sesiones entre <strong>${formatHoraMin(minActual)}</strong> y <strong>${formatHoraMin(minLimite)}</strong> según la hora de tu equipo.`;
+    } else {
+        btn.classList.remove('btn-warning', 'text-dark');
+        btn.classList.add('btn-valex-amber');
+        btn.innerHTML = `<i class="bi bi-clock-history me-1"></i> Próximas (+1h)`;
+        sub.textContent = 'Cada sesión agrupa su carpeta de ponencia y subcarpetas individuales por participante';
+    }
+    filtrarAgenda();
+}
 
 function recargarDatos() {
     const txt = document.getElementById('estadoCargaTexto');
@@ -391,7 +424,7 @@ function subirPresentacionNativa(rutaRelativa) {
 }
 
 function reproducirPresentacion(rutaRelativa) {
-    mostrarAlerta('Iniciando vista moderador por encima de la agenda...', true);
+    mostrarAlerta('Abriendo presentación en vista moderador...', true);
     window.pywebview.api.reproducir_presentacion(rutaRelativa).then(data => {
         if (!data) return;
         mostrarAlerta(data.mensaje, data.ok);
@@ -534,10 +567,13 @@ function renderizarAgenda(d) {
                 `;
             }).join('');
 
+            const minAttr = (sesion.min_inicio !== null && sesion.min_inicio !== undefined) ? String(sesion.min_inicio) : '';
+
             return `
                 <div class="sesion-bloque tema-${tema}"
                      data-sala="${escHtml(String(sesion.sala || '').toLowerCase())}"
                      data-dia="${escHtml(String(sesion.dia || '').toLowerCase())}"
+                     data-min-inicio="${escHtml(minAttr)}"
                      data-sesion-texto="${escHtml(String(sesion.texto_busqueda || '').toLowerCase())}">
                     <div class="sesion-header">
                         <div>
@@ -575,6 +611,14 @@ function filtrarAgenda() {
     const fltSala = document.getElementById('flt_sala').value.toLowerCase().trim();
     const fltEstado = document.getElementById('flt_estado').value.toLowerCase().trim();
 
+    let minActual = null;
+    let minLimite = null;
+    if (FILTRO_PROXIMA_HORA) {
+        const ahora = new Date();
+        minActual = ahora.getHours() * 60 + ahora.getMinutes();
+        minLimite = minActual + 60;
+    }
+
     let sesionesVisibles = 0;
     let ponentesVisibles = 0;
 
@@ -582,6 +626,7 @@ function filtrarAgenda() {
         const salaBloque = bloque.getAttribute('data-sala') || '';
         const diaBloque = bloque.getAttribute('data-dia') || '';
         const textoSesion = bloque.getAttribute('data-sesion-texto') || '';
+        const minInicioAttr = bloque.getAttribute('data-min-inicio') || '';
 
         if (SALA_BLOQUEADA && salaBloque !== SALA_BLOQUEADA.toLowerCase()) {
             bloque.style.display = 'none';
@@ -594,6 +639,17 @@ function filtrarAgenda() {
         if (fltDia && diaBloque !== fltDia) {
             bloque.style.display = 'none';
             return;
+        }
+        if (FILTRO_PROXIMA_HORA) {
+            if (minInicioAttr === '') {
+                bloque.style.display = 'none';
+                return;
+            }
+            const mIni = parseInt(minInicioAttr, 10);
+            if (isNaN(mIni) || mIni < minActual || mIni > minLimite) {
+                bloque.style.display = 'none';
+                return;
+            }
         }
 
         const coincideSesion = !q || textoSesion.includes(q);
@@ -633,7 +689,11 @@ function limpiarFiltros() {
     document.getElementById('flt_dia').value = '';
     if (!SALA_BLOQUEADA) document.getElementById('flt_sala').value = '';
     document.getElementById('flt_estado').value = '';
-    filtrarAgenda();
+    if (FILTRO_PROXIMA_HORA) {
+        toggleProximaHora();
+    } else {
+        filtrarAgenda();
+    }
 }
 
 function arrancarCargaUnaVez() {

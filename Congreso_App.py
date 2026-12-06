@@ -55,6 +55,17 @@ def sanitize_name(s):
     return clean if clean else "_vacio"
 
 
+def sanitize_filename(filename):
+    base, ext = os.path.splitext(os.path.basename(filename or ""))
+    base_clean = sanitize_name(base)
+    if base_clean == "_vacio":
+        base_clean = "presentacion"
+    ext_clean = "".join(ch for ch in (ext or "") if ch not in INVALID_CHARS and ord(ch) >= 32).strip()
+    if ext_clean and not ext_clean.startswith("."):
+        ext_clean = "." + ext_clean
+    return _cut_bytes(base_clean + ext_clean, MAX_NAME_BYTES)
+
+
 def truncate50(s):
     if s is None:
         return ""
@@ -366,7 +377,7 @@ def sincronizar_estructura_backup_local(ruta_activa):
         dest_dir = os.path.join(ruta_bk_raiz, rel_dir)
         os.makedirs(dest_dir, exist_ok=True)
         for fname in filenames:
-            if fname.startswith("."):
+            if fname.startswith(".") or fname.startswith("._"):
                 continue
             src_file = os.path.join(dirpath, fname)
             dst_file = os.path.join(dest_dir, fname)
@@ -601,7 +612,7 @@ def contar_archivos_en_carpeta(ruta_abs):
     total = 0
     for _, _, files in os.walk(ruta_abs):
         for f in files:
-            if not f.startswith(".") and not f.startswith("~$"):
+            if not f.startswith(".") and not f.startswith("._") and not f.startswith("~$"):
                 total += 1
     return total
 
@@ -1013,41 +1024,52 @@ class ApiBridge:
         return {"ok": True}
 
     def seleccionar_y_subir_presentacion(self, ruta_rel):
-        config, _, ruta_activa = cargar_datos_congreso()
-        puesto = config.get("_puesto_bloqueado") or "" if config else ""
-        if puesto and not puesto.upper().startswith("ADM"):
-            return {"ok": False, "mensaje": "Acceso denegado: las salas solo pueden ver presentaciones."}
+        try:
+            config, _, ruta_activa = cargar_datos_congreso()
+            puesto = config.get("_puesto_bloqueado") or "" if config else ""
+            if puesto and not puesto.upper().startswith("ADM"):
+                return {"ok": False, "mensaje": "Acceso denegado: las salas solo pueden ver presentaciones."}
 
-        resultado = self._window.create_file_dialog(webview.OPEN_DIALOG, allow_multiple=False)
-        if not resultado:
-            return {"ok": False, "cancelado": True}
+            resultado = self._window.create_file_dialog(webview.OPEN_DIALOG, allow_multiple=False)
+            if not resultado:
+                return {"ok": False, "cancelado": True}
 
-        archivo_origen = resultado[0] if isinstance(resultado, (list, tuple)) else resultado
-        if not archivo_origen or not os.path.exists(archivo_origen):
-            return {"ok": False, "mensaje": "No se pudo leer el archivo seleccionado."}
+            archivo_origen = resultado[0] if isinstance(resultado, (list, tuple)) else resultado
+            if not archivo_origen:
+                return {"ok": False, "cancelado": True}
 
-        ruta_rel = ruta_rel or "PPT"
-        carpeta_destino = os.path.join(ruta_activa, ruta_rel)
-        os.makedirs(carpeta_destino, exist_ok=True)
-        nombre_base, ext = os.path.splitext(os.path.basename(archivo_origen))
-        nombre_seguro = sanitize_name(nombre_base) + sanitize_name(ext).replace("_vacio", "")
-        destino_ppt_abs = os.path.join(carpeta_destino, nombre_seguro)
+            archivo_origen = os.path.abspath(str(archivo_origen))
+            if not os.path.exists(archivo_origen):
+                return {"ok": False, "mensaje": f"No se pudo leer el archivo: {archivo_origen}"}
 
-        shutil.copy2(archivo_origen, destino_ppt_abs)
+            ruta_rel_limpia = os.path.normpath(ruta_rel or "PPT").lstrip("/\\")
+            carpeta_destino = os.path.abspath(os.path.join(ruta_activa, ruta_rel_limpia))
+            os.makedirs(carpeta_destino, exist_ok=True)
 
-        ruta_bk_copia = copiar_a_backup_local_sin_borrar(ruta_rel, nombre_seguro, destino_ppt_abs)
-        crear_acceso_directo_escritorio()
+            nombre_seguro = sanitize_filename(archivo_origen)
+            destino_ppt_abs = os.path.join(carpeta_destino, nombre_seguro)
 
-        if SISTEMA == "Windows":
-            self._lanzar_presentacion_windows(destino_ppt_abs, cerrar_al_terminar=False, esperar=False)
+            shutil.copy2(archivo_origen, destino_ppt_abs)
 
-        num_archivos = contar_archivos_en_carpeta(carpeta_destino)
-        return {
-            "ok": True,
-            "ruta_carpeta": ruta_rel,
-            "num_archivos": num_archivos,
-            "mensaje": f"Presentacion '{nombre_seguro}' cargada (backup en {ruta_bk_copia}). Vista del moderador iniciada.",
-        }
+            ruta_bk_copia = ""
+            try:
+                ruta_bk_copia = copiar_a_backup_local_sin_borrar(ruta_rel_limpia, nombre_seguro, destino_ppt_abs)
+                crear_acceso_directo_escritorio()
+            except Exception:
+                ruta_bk_copia = "(sin copiar a backup local)"
+
+            num_archivos = contar_archivos_en_carpeta(carpeta_destino)
+            return {
+                "ok": True,
+                "ruta_carpeta": ruta_rel_limpia,
+                "num_archivos": num_archivos,
+                "mensaje": f"Presentación '{nombre_seguro}' subida correctamente (backup: {ruta_bk_copia}).",
+            }
+        except Exception as e:
+            return {
+                "ok": False,
+                "mensaje": f"Error al subir la presentación: {e}",
+            }
 
     def _obtener_primer_archivo_presentacion(self, carpeta_abs):
         if not os.path.exists(carpeta_abs):
@@ -1061,7 +1083,7 @@ class ApiBridge:
         archivos = []
         for root, _, files in os.walk(carpeta_abs):
             for f in sorted(files):
-                if f.startswith(".") or f.startswith("~$"):
+                if f.startswith(".") or f.startswith("._") or f.startswith("~$"):
                     continue
                 ruta_f = os.path.abspath(os.path.join(root, f))
                 ext = os.path.splitext(f)[1].lower()

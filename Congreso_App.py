@@ -5,6 +5,7 @@ import json
 import time
 import shutil
 import socket
+import tempfile
 import traceback
 import platform
 import subprocess
@@ -1089,102 +1090,79 @@ class ApiBridge:
     def _lanzar_presentacion_windows(self, ruta_archivo, cerrar_al_terminar=True, esperar=True):
         ruta_abs = os.path.abspath(ruta_archivo)
         ext = os.path.splitext(ruta_abs)[1].lower()
-        ruta_ps = ruta_abs.replace("'", "''")
-        pp_exe_ps = self._buscar_powerpnt_exe().replace("'", "''")
-        cerrar_ps = "$true" if cerrar_al_terminar else "$false"
-        solo_lectura_ps = "$true" if cerrar_al_terminar else "$false"
 
         if ext in (".pptx", ".pptm", ".ppt", ".ppsx", ".pps"):
-            lineas = [
-                "$ErrorActionPreference = 'SilentlyContinue'",
-                "Add-Type -AssemblyName System.Windows.Forms",
-                "Add-Type @'",
-                "using System;",
-                "using System.Runtime.InteropServices;",
-                "public class WinPresModerador {",
-                "  [DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr hWnd);",
-                "  [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);",
-                "}",
-                "'@",
-                "$rutaPpt = '" + ruta_ps + "'",
-                "$ppExe = '" + pp_exe_ps + "'",
-                "$cerrarAlFin = " + cerrar_ps,
-                "$soloLectura = " + solo_lectura_ps,
-                "$pp = $null; $pres = $null; $ssw = $null; $paseIniciado = $false",
-                "try {",
-                "  try { $pp = [System.Runtime.Interopservices.Marshal]::GetActiveObject('PowerPoint.Application') } catch { $pp = $null }",
-                "  if ($null -eq $pp) { $pp = New-Object -ComObject PowerPoint.Application }",
-                "  $pp.Visible = 1",
-                "  $pp.WindowState = 3",
-                "  foreach ($openPres in @($pp.Presentations)) {",
-                "    if ($openPres.FullName -ieq $rutaPpt) {",
-                "      try { $openPres.SlideShowWindow.View.Exit() } catch {}",
-                "      try { $openPres.Close() } catch {}",
-                "    }",
-                "  }",
-                "  $pres = $pp.Presentations.Open($rutaPpt, $soloLectura, $false, $true)",
-                "  if ($null -ne $pres) {",
-                "    $pres.SlideShowSettings.ShowType = 1",
-                "    $pres.SlideShowSettings.RangeType = 1",
-                "    $pres.SlideShowSettings.AdvanceMode = 1",
-                "    $numMonitores = ([System.Windows.Forms.Screen]::AllScreens).Count",
-                "    if ($numMonitores -gt 1) { $pp.ShowPresenterView = 1 } else { $pp.ShowPresenterView = 0 }",
-                "    try { $ssw = $pres.SlideShowSettings.Run() } catch { $ssw = $null }",
-                "    Start-Sleep -Milliseconds 700",
-                "    try { $null = $pres.SlideShowWindow.View.State; $paseIniciado = $true } catch { $paseIniciado = $false }",
-                "    if (-not $paseIniciado) {",
-                "      try { $pres.Windows.Item(1).Activate() } catch {}",
-                "      Start-Sleep -Milliseconds 250",
-                "      [System.Windows.Forms.SendKeys]::SendWait('{F5}')",
-                "      Start-Sleep -Milliseconds 900",
-                "      try { $null = $pres.SlideShowWindow.View.State; $paseIniciado = $true } catch { $paseIniciado = $false }",
-                "    }",
-                "  }",
-                "} catch { $paseIniciado = $false }",
-                "$ppProcs = Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }",
-                "foreach ($p in $ppProcs) {",
-                "  [WinPresModerador]::ShowWindow($p.MainWindowHandle, 9) | Out-Null",
-                "  [WinPresModerador]::ShowWindow($p.MainWindowHandle, 3) | Out-Null",
-                "  [WinPresModerador]::SetForegroundWindow($p.MainWindowHandle) | Out-Null",
-                "}",
-            ]
+            pp_exe = self._buscar_powerpnt_exe()
+            flag_modo = "/S" if ext not in (".ppsx", ".pps") else "/S"
+            cmd_args = [pp_exe]
+            if cerrar_al_terminar:
+                cmd_args.append("/N")
+            cmd_args.extend([flag_modo, ruta_abs])
+
+            proc = subprocess.Popen(cmd_args)
+
             if esperar:
-                lineas.extend([
-                    "$dioInicio = $paseIniciado",
-                    "while ($true) {",
-                    "  Start-Sleep -Milliseconds 300",
-                    "  $presViva = $false",
-                    "  try { $null = $pres.Name; $presViva = $true } catch { $presViva = $false }",
-                    "  if (-not $presViva) { break }",
-                    "  $enPase = $false",
-                    "  try {",
-                    "    $st = [int]$pres.SlideShowWindow.View.State",
-                    "    if ($st -eq 1 -or $st -eq 2 -or $st -eq 3 -or $st -eq 4) { $enPase = $true; $dioInicio = $true }",
-                    "  } catch { $enPase = $false }",
-                    "  if ($dioInicio -and (-not $enPase)) { break }",
-                    "  $vivo = @(Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue).Count -gt 0",
-                    "  if (-not $vivo) { break }",
-                    "}",
-                    "if ($cerrarAlFin) {",
-                    "  try { if ($null -ne $pres) { try { $pres.SlideShowWindow.View.Exit() } catch {}; $pres.Close() } } catch {}",
-                    "  try {",
-                    "    $restantes = @(Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue)",
-                    "    foreach ($rp in $restantes) { try { $null = $rp.CloseMainWindow() } catch {} }",
-                    "    Start-Sleep -Milliseconds 400",
-                    "    Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue",
-                    "  } catch {}",
-                    "} else {",
-                    "  try { if ($null -ne $pres) { try { $pres.SlideShowWindow.View.Exit() } catch {} } } catch {}",
-                    "  try { if ($null -ne $pp) { $pp.Visible = 1; $pp.WindowState = 3 } } catch {}",
-                    "}",
-                ])
-            lineas.extend([
-                "foreach ($obj in @($ssw, $pres, $pp)) { try { if ($null -ne $obj) { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($obj) } } catch {} }",
-                "[GC]::Collect(); [GC]::WaitForPendingFinalizers()",
-            ])
-            _ejecutar_ps_oculto("\n".join(lineas), timeout=None, wait=esperar)
-            if esperar and cerrar_al_terminar:
-                _traer_agenda_al_frente_windows()
+                # Dar tiempo a que arranquen las ventanas de presentación / vista de moderador
+                time.sleep(1.5)
+                while True:
+                    time.sleep(0.4)
+                    # Si el proceso principal de POWERPNT.EXE terminó, salimos
+                    if proc.poll() is not None:
+                        break
+                    # Comprobar si sigue activa alguna ventana de presentación o PowerPoint
+                    check_ps = (
+                        "$pp = $null; "
+                        "try { $pp = [System.Runtime.Interopservices.Marshal]::GetActiveObject('PowerPoint.Application') } catch {}; "
+                        "if ($null -eq $pp) { "
+                        "  $procs = @(Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue); "
+                        "  if ($procs.Count -eq 0) { 'EXIT' } else { 'RUNNING' } "
+                        "} else { "
+                        "  $enPase = $false; "
+                        "  foreach ($sw in @($pp.SlideShowWindows)) { "
+                        "    try { if ($sw.View.State -eq 1 -or $sw.View.State -eq 2 -or $sw.View.State -eq 3 -or $sw.View.State -eq 4) { $enPase = $true } } catch {} "
+                        "  } "
+                        "  if ($enPase) { 'SLIDESHOW' } else { 'EDITOR_OR_CLOSED' } "
+                        "}"
+                    )
+                    try:
+                        res = subprocess.run(
+                            [
+                                "powershell",
+                                "-NoProfile",
+                                "-NonInteractive",
+                                "-ExecutionPolicy",
+                                "Bypass",
+                                "-WindowStyle",
+                                "Hidden",
+                                "-Command",
+                                check_ps,
+                            ],
+                            capture_output=True,
+                            text=True,
+                            timeout=4,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                        )
+                        estado = (res.stdout or "").strip()
+                    except Exception:
+                        estado = "RUNNING"
+
+                    if estado == "EXIT":
+                        break
+                    if estado == "EDITOR_OR_CLOSED":
+                        if cerrar_al_terminar:
+                            try:
+                                subprocess.run(
+                                    ["taskkill", "/F", "/IM", "POWERPNT.EXE"],
+                                    stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL,
+                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                                )
+                            except Exception:
+                                pass
+                        break
+
+                if cerrar_al_terminar:
+                    _traer_agenda_al_frente_windows()
             return
 
         if ext == ".pdf":
@@ -1237,7 +1215,7 @@ class ApiBridge:
             msg = (
                 f"Presentacion '{nombre_archivo}' cerrada al finalizar."
                 if cerrar_al_fin
-                else f"Pase finalizado: '{nombre_archivo}' abierta en PowerPoint para editar o revisar."
+                else f"Pase finalizado: '{nombre_archivo}' en modo revision/edicion."
             )
             return {"ok": True, "mensaje": msg}
         except Exception as e:

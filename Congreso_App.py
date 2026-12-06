@@ -5,7 +5,6 @@ import json
 import time
 import shutil
 import socket
-import tempfile
 import traceback
 import platform
 import subprocess
@@ -737,8 +736,9 @@ def _resolver_dia_por_defecto(dias_meta):
         for item in fechas_ordenadas:
             if item["fecha_obj"] == hoy:
                 return item["dia_val"]
-        if hoy < fechas_ordenadas[0]["fecha_obj"]:
-            return fechas_ordenadas[0]["dia_val"]
+        for item in fechas_ordenadas:
+            if item["fecha_obj"] > hoy:
+                return item["dia_val"]
         return fechas_ordenadas[-1]["dia_val"]
 
     dias_num = [m for m in dias_meta if m.get("dia_num") is not None]
@@ -747,8 +747,9 @@ def _resolver_dia_por_defecto(dias_meta):
         for item in dias_ordenados:
             if item["dia_num"] == hoy.day:
                 return item["dia_val"]
-        if hoy.day < dias_ordenados[0]["dia_num"]:
-            return dias_ordenados[0]["dia_val"]
+        for item in dias_ordenados:
+            if item["dia_num"] > hoy.day:
+                return item["dia_val"]
         return dias_ordenados[-1]["dia_val"]
 
     return dias_meta[0]["dia_val"]
@@ -1073,96 +1074,76 @@ class ApiBridge:
                     return ruta_f
         return archivos[0][0]
 
-    def _buscar_powerpnt_exe(self):
-        candidatos = [
-            r"C:\Program Files\Microsoft Office\root\Office16\POWERPNT.EXE",
-            r"C:\Program Files (x86)\Microsoft Office\root\Office16\POWERPNT.EXE",
-            r"C:\Program Files\Microsoft Office\Office16\POWERPNT.EXE",
-            r"C:\Program Files (x86)\Microsoft Office\Office16\POWERPNT.EXE",
-            r"C:\Program Files\Microsoft Office\root\Office15\POWERPNT.EXE",
-            r"C:\Program Files (x86)\Microsoft Office\root\Office15\POWERPNT.EXE",
-        ]
-        for c in candidatos:
-            if os.path.exists(c):
-                return c
-        return shutil.which("POWERPNT.EXE") or "POWERPNT.EXE"
-
     def _lanzar_presentacion_windows(self, ruta_archivo, cerrar_al_terminar=True, esperar=True):
         ruta_abs = os.path.abspath(ruta_archivo)
         ext = os.path.splitext(ruta_abs)[1].lower()
 
         if ext in (".pptx", ".pptm", ".ppt", ".ppsx", ".pps"):
-            pp_exe = self._buscar_powerpnt_exe()
-            flag_modo = "/S" if ext not in (".ppsx", ".pps") else "/S"
-            cmd_args = [pp_exe]
-            if cerrar_al_terminar:
-                cmd_args.append("/N")
-            cmd_args.extend([flag_modo, ruta_abs])
+            ruta_ps = ruta_abs.replace("'", "''")
+            cerrar_ps = "$true" if cerrar_al_terminar else "$false"
+            esperar_ps = "$true" if esperar else "$false"
 
-            proc = subprocess.Popen(cmd_args)
+            script_ps = (
+                "$ErrorActionPreference = 'SilentlyContinue'\n"
+                "Add-Type -AssemblyName System.Windows.Forms\n"
+                "$rutaPpt = '" + ruta_ps + "'\n"
+                "$cerrarAlFin = " + cerrar_ps + "\n"
+                "$esperarPase = " + esperar_ps + "\n"
+                "$pp = $null\n"
+                "$pres = $null\n"
+                "$ssw = $null\n"
+                "try {\n"
+                "  $pp = New-Object -ComObject PowerPoint.Application\n"
+                "  $pp.Visible = [Microsoft.Office.Core.MsoTriState]::msoTrue\n"
+                "  $pp.WindowState = 3\n"
+                "  $numPantallas = ([System.Windows.Forms.Screen]::AllScreens).Count\n"
+                "  if ($numPantallas -gt 1) {\n"
+                "    $pp.ShowPresenterView = [Microsoft.Office.Core.MsoTriState]::msoTrue\n"
+                "  } else {\n"
+                "    $pp.ShowPresenterView = [Microsoft.Office.Core.MsoTriState]::msoFalse\n"
+                "  }\n"
+                "  $pres = $pp.Presentations.Open($rutaPpt, [Microsoft.Office.Core.MsoTriState]::msoTrue, [Microsoft.Office.Core.MsoTriState]::msoFalse, [Microsoft.Office.Core.MsoTriState]::msoTrue)\n"
+                "  $pres.SlideShowSettings.ShowType = 1\n"
+                "  $pres.SlideShowSettings.RangeType = 1\n"
+                "  $pres.SlideShowSettings.AdvanceMode = 1\n"
+                "  $ssw = $pres.SlideShowSettings.Run()\n"
+                "  if ($esperarPase) {\n"
+                "    Start-Sleep -Milliseconds 800\n"
+                "    while ($true) {\n"
+                "      Start-Sleep -Milliseconds 350\n"
+                "      $presViva = $false\n"
+                "      try { $null = $pres.Name; $presViva = $true } catch { $presViva = $false }\n"
+                "      if (-not $presViva) { break }\n"
+                "      $enPase = $false\n"
+                "      try {\n"
+                "        $st = [int]$pres.SlideShowWindow.View.State\n"
+                "        if ($st -eq 1 -or $st -eq 2 -or $st -eq 3 -or $st -eq 4) { $enPase = $true }\n"
+                "      } catch { $enPase = $false }\n"
+                "      if (-not $enPase) { break }\n"
+                "      $vivo = @(Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue).Count -gt 0\n"
+                "      if (-not $vivo) { break }\n"
+                "    }\n"
+                "    if ($cerrarAlFin) {\n"
+                "      try { if ($null -ne $pres) { $pres.Close() } } catch {}\n"
+                "      try { if ($null -ne $pp) { $pp.Quit() } } catch {}\n"
+                "      Start-Sleep -Milliseconds 300\n"
+                "      Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\n"
+                "    }\n"
+                "  }\n"
+                "} catch {\n"
+                "  Start-Process -FilePath 'POWERPNT.EXE' -ArgumentList @('/S', ('\"' + $rutaPpt + '\"'))\n"
+                "} finally {\n"
+                "  foreach ($obj in @($ssw, $pres, $pp)) {\n"
+                "    try { if ($null -ne $obj) { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($obj) } } catch {}\n"
+                "  }\n"
+                "  [GC]::Collect()\n"
+                "  [GC]::WaitForPendingFinalizers()\n"
+                "}\n"
+            )
 
-            if esperar:
-                # Dar tiempo a que arranquen las ventanas de presentación / vista de moderador
-                time.sleep(1.5)
-                while True:
-                    time.sleep(0.4)
-                    # Si el proceso principal de POWERPNT.EXE terminó, salimos
-                    if proc.poll() is not None:
-                        break
-                    # Comprobar si sigue activa alguna ventana de presentación o PowerPoint
-                    check_ps = (
-                        "$pp = $null; "
-                        "try { $pp = [System.Runtime.Interopservices.Marshal]::GetActiveObject('PowerPoint.Application') } catch {}; "
-                        "if ($null -eq $pp) { "
-                        "  $procs = @(Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue); "
-                        "  if ($procs.Count -eq 0) { 'EXIT' } else { 'RUNNING' } "
-                        "} else { "
-                        "  $enPase = $false; "
-                        "  foreach ($sw in @($pp.SlideShowWindows)) { "
-                        "    try { if ($sw.View.State -eq 1 -or $sw.View.State -eq 2 -or $sw.View.State -eq 3 -or $sw.View.State -eq 4) { $enPase = $true } } catch {} "
-                        "  } "
-                        "  if ($enPase) { 'SLIDESHOW' } else { 'EDITOR_OR_CLOSED' } "
-                        "}"
-                    )
-                    try:
-                        res = subprocess.run(
-                            [
-                                "powershell",
-                                "-NoProfile",
-                                "-NonInteractive",
-                                "-ExecutionPolicy",
-                                "Bypass",
-                                "-WindowStyle",
-                                "Hidden",
-                                "-Command",
-                                check_ps,
-                            ],
-                            capture_output=True,
-                            text=True,
-                            timeout=4,
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                        )
-                        estado = (res.stdout or "").strip()
-                    except Exception:
-                        estado = "RUNNING"
-
-                    if estado == "EXIT":
-                        break
-                    if estado == "EDITOR_OR_CLOSED":
-                        if cerrar_al_terminar:
-                            try:
-                                subprocess.run(
-                                    ["taskkill", "/F", "/IM", "POWERPNT.EXE"],
-                                    stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.DEVNULL,
-                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                                )
-                            except Exception:
-                                pass
-                        break
-
-                if cerrar_al_terminar:
-                    _traer_agenda_al_frente_windows()
+            _ejecutar_ps_oculto(script_ps, timeout=None, wait=esperar)
+            if esperar and cerrar_al_terminar:
+                _traer_agenda_al_frente_windows()
             return
 
         if ext == ".pdf":

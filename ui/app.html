@@ -254,7 +254,7 @@
                         </div>
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-2">
-                        <select id="flt_dia" class="form-select form-select-sm" style="width: 150px;" onchange="filtrarAgenda()">
+                        <select id="flt_dia" class="form-select form-select-sm" style="width: 150px;" onchange="marcarFiltroDiaManual(); filtrarAgenda();">
                             <option value="">Todos los días</option>
                         </select>
                         <select id="flt_sala" class="form-select form-select-sm" style="width: 190px;" onchange="filtrarAgenda()">
@@ -286,11 +286,16 @@ let SALA_BLOQUEADA = null;
 let ES_ADMIN = true;
 let CARGA_INICIADA = false;
 let FILTRO_PROXIMA_HORA = false;
+let FILTRO_DIA_MANUAL = false;
 
 function escHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, m => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[m]));
+}
+
+function marcarFiltroDiaManual() {
+    FILTRO_DIA_MANUAL = true;
 }
 
 function fijarVisibilidadEstado(estado) {
@@ -520,7 +525,12 @@ function renderizarAgenda(d) {
         const diaPrev = fltDia.value;
         fltDia.innerHTML = '<option value="">Todos los días</option>' +
             (d.dias_unicos || []).map(x => `<option value="${escHtml(String(x).toLowerCase())}">${escHtml(x)}</option>`).join('');
-        if (diaPrev) fltDia.value = diaPrev;
+
+        if (FILTRO_DIA_MANUAL) {
+            if (diaPrev) fltDia.value = diaPrev;
+        } else if (d.dia_por_defecto) {
+            fltDia.value = String(d.dia_por_defecto).toLowerCase();
+        }
 
         const fltSala = document.getElementById('flt_sala');
         fltSala.innerHTML = '<option value="">Todas las salas</option>' +
@@ -705,6 +715,7 @@ function filtrarAgenda() {
 }
 
 function limpiarFiltros() {
+    FILTRO_DIA_MANUAL = false;
     document.getElementById('buscadorGlobal').value = '';
     document.getElementById('flt_dia').value = '';
     if (!SALA_BLOQUEADA) document.getElementById('flt_sala').value = '';
@@ -712,7 +723,7 @@ function limpiarFiltros() {
     if (FILTRO_PROXIMA_HORA) {
         toggleProximaHora();
     } else {
-        filtrarAgenda();
+        recargarDatos();
     }
 }
 

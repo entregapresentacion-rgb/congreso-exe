@@ -635,21 +635,13 @@ def _traer_agenda_al_frente_windows():
             "public class WinAgendaFront {\n"
             "  [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);\n"
             "  [DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr hWnd);\n"
-            "  [DllImport(\"user32.dll\")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);\n"
-            "  public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);\n"
-            "  public static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);\n"
-            "  public const uint SWP_NOSIZE = 0x0001;\n"
-            "  public const uint SWP_NOMOVE = 0x0002;\n"
-            "  public const uint SWP_SHOWWINDOW = 0x0040;\n"
             "}\n"
             "'@; "
             "$procs = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*CongresoApp*' }; "
             "foreach ($p in $procs) { "
             "  [WinAgendaFront]::ShowWindow($p.MainWindowHandle, 9) | Out-Null; "
             "  [WinAgendaFront]::ShowWindow($p.MainWindowHandle, 3) | Out-Null; "
-            "  [WinAgendaFront]::SetWindowPos($p.MainWindowHandle, [WinAgendaFront]::HWND_TOPMOST, 0, 0, 0, 0, [WinAgendaFront]::SWP_NOMOVE -bor [WinAgendaFront]::SWP_NOSIZE -bor [WinAgendaFront]::SWP_SHOWWINDOW) | Out-Null; "
-            "  [WinAgendaFront]::SetForegroundWindow($p.MainWindowHandle) | Out-Null; "
-            "  [WinAgendaFront]::SetWindowPos($p.MainWindowHandle, [WinAgendaFront]::HWND_NOTOPMOST, 0, 0, 0, 0, [WinAgendaFront]::SWP_NOMOVE -bor [WinAgendaFront]::SWP_NOSIZE -bor [WinAgendaFront]::SWP_SHOWWINDOW) | Out-Null "
+            "  [WinAgendaFront]::SetForegroundWindow($p.MainWindowHandle) | Out-Null "
             "}"
         )
         _ejecutar_ps_oculto(cmd, timeout=4, wait=True)
@@ -990,92 +982,46 @@ class ApiBridge:
         if ext in (".pptx", ".pptm", ".ppt", ".ppsx", ".pps"):
             lineas = [
                 "$ErrorActionPreference = 'SilentlyContinue'",
-                "Add-Type -AssemblyName System.Windows.Forms",
                 "Add-Type @'",
                 "using System;",
                 "using System.Runtime.InteropServices;",
-                "public class WinPptRun {",
+                "public class WinPresFront {",
                 "  [DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr hWnd);",
                 "  [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);",
+                "  [DllImport(\"user32.dll\")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);",
+                "  public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);",
+                "  public static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);",
+                "  public const uint SWP_NOSIZE = 0x0001;",
+                "  public const uint SWP_NOMOVE = 0x0002;",
+                "  public const uint SWP_SHOWWINDOW = 0x0040;",
                 "}",
                 "'@",
                 "$rutaPpt = '" + ruta_ps + "'",
                 "$ppExe = '" + pp_exe_ps + "'",
                 "$cerrarAlFin = " + cerrar_ps,
-                "$pp = $null; $pres = $null; $ssw = $null; $paseCom = $false; $procDirecto = $null",
-                "try {",
-                "  try { $pp = [System.Runtime.Interopservices.Marshal]::GetActiveObject('PowerPoint.Application') } catch { $pp = $null }",
-                "  if ($null -eq $pp) { $pp = New-Object -ComObject PowerPoint.Application }",
-                "  $pp.Visible = 1",
-                "  $pp.WindowState = 3",
-                "  foreach ($openPres in @($pp.Presentations)) {",
-                "    if ($openPres.FullName -ieq $rutaPpt) {",
-                "      try { $openPres.SlideShowWindow.View.Exit() } catch {}",
-                "      try { $openPres.Close() } catch {}",
-                "    }",
-                "  }",
-                "  $pres = $pp.Presentations.Open($rutaPpt, $true, $false, $true)",
-                "  if ($null -ne $pres) {",
-                "    $pres.SlideShowSettings.ShowType = 1",
-                "    $pres.SlideShowSettings.RangeType = 1",
-                "    $pres.SlideShowSettings.AdvanceMode = 1",
-                "    $numMonitores = ([System.Windows.Forms.Screen]::AllScreens).Count",
-                "    if ($numMonitores -gt 1) { $pp.ShowPresenterView = 1 } else { $pp.ShowPresenterView = 0 }",
-                "    $ssw = $pres.SlideShowSettings.Run()",
-                "    if ($null -ne $ssw) { $paseCom = $true }",
-                "  }",
-                "} catch { $paseCom = $false }",
-                "if (-not $paseCom) {",
-                "  try { if ($null -ne $pres) { $pres.Close() } } catch {}",
-                "  $procDirecto = Start-Process -FilePath $ppExe -ArgumentList ('/S \"' + $rutaPpt + '\"') -PassThru",
-                "}",
-                "Start-Sleep -Milliseconds 600",
+                "$procPase = Start-Process -FilePath $ppExe -ArgumentList ('/S \"' + $rutaPpt + '\"') -PassThru",
+                "Start-Sleep -Milliseconds 1100",
                 "$ppProcs = Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }",
                 "foreach ($p in $ppProcs) {",
-                "  [WinPptRun]::ShowWindow($p.MainWindowHandle, 3) | Out-Null",
-                "  [WinPptRun]::SetForegroundWindow($p.MainWindowHandle) | Out-Null",
+                "  [WinPresFront]::ShowWindow($p.MainWindowHandle, 9) | Out-Null",
+                "  [WinPresFront]::ShowWindow($p.MainWindowHandle, 3) | Out-Null",
+                "  [WinPresFront]::SetWindowPos($p.MainWindowHandle, [WinPresFront]::HWND_TOPMOST, 0, 0, 0, 0, [WinPresFront]::SWP_NOMOVE -bor [WinPresFront]::SWP_NOSIZE -bor [WinPresFront]::SWP_SHOWWINDOW) | Out-Null",
+                "  [WinPresFront]::SetForegroundWindow($p.MainWindowHandle) | Out-Null",
+                "  [WinPresFront]::SetWindowPos($p.MainWindowHandle, [WinPresFront]::HWND_NOTOPMOST, 0, 0, 0, 0, [WinPresFront]::SWP_NOMOVE -bor [WinPresFront]::SWP_NOSIZE -bor [WinPresFront]::SWP_SHOWWINDOW) | Out-Null",
                 "}",
             ]
             if esperar:
                 lineas.extend([
-                    "$totalSlides = 0",
-                    "try { if ($null -ne $pres) { $totalSlides = [int]$pres.Slides.Count } } catch { $totalSlides = 0 }",
-                    "$maxSlideAlcanzada = 0",
                     "while ($true) {",
-                    "  Start-Sleep -Milliseconds 350",
-                    "  if ($paseCom) {",
-                    "    $presViva = $false",
-                    "    try { $null = $pres.Name; $presViva = $true } catch { $presViva = $false }",
-                    "    if (-not $presViva) { break }",
-                    "    $enPase = $false",
-                    "    try {",
-                    "      $st = [int]$pres.SlideShowWindow.View.State",
-                    "      if ($st -eq 1 -or $st -eq 2 -or $st -eq 3 -or $st -eq 4) {",
-                    "        $enPase = $true",
-                    "        try {",
-                    "          $idxActual = [int]$pres.SlideShowWindow.View.Slide.SlideIndex",
-                    "          if ($idxActual -gt $maxSlideAlcanzada) { $maxSlideAlcanzada = $idxActual }",
-                    "        } catch {}",
-                    "      }",
-                    "    } catch { $enPase = $false }",
-                    "    if (-not $enPase) { break }",
-                    "  } else {",
-                    "    if ($null -ne $procDirecto -and $procDirecto.HasExited) { break }",
-                    "    $vivo = @(Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue).Count -gt 0",
-                    "    if (-not $vivo) { break }",
-                    "  }",
+                    "  Start-Sleep -Milliseconds 400",
+                    "  if ($null -ne $procPase -and $procPase.HasExited) { break }",
+                    "  $vivo = @(Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue).Count -gt 0",
+                    "  if (-not $vivo) { break }",
                     "}",
                     "if ($cerrarAlFin) {",
-                    "  try { if ($null -ne $pres -and $paseCom) { try { $pres.SlideShowWindow.View.Exit() } catch {}; $pres.Close() } } catch {}",
-                    "  if (-not $paseCom) {",
-                    "    try { if ($null -ne $procDirecto -and -not $procDirecto.HasExited) { $procDirecto.CloseMainWindow() | Out-Null } } catch {}",
-                    "  }",
+                    "  try { if ($null -ne $procPase -and -not $procPase.HasExited) { $procPase.CloseMainWindow() | Out-Null } } catch {}",
                     "}",
                 ])
-            lineas.extend([
-                "foreach ($obj in @($ssw, $pres, $pp)) { try { if ($null -ne $obj) { [void][System.Runtime.Interopservices.Marshal]::ReleaseComObject($obj) } } catch {} }",
-                "[GC]::Collect(); [GC]::WaitForPendingFinalizers()",
-            ])
             _ejecutar_ps_oculto("\n".join(lineas), timeout=None, wait=esperar)
             if esperar:
                 _traer_agenda_al_frente_windows()

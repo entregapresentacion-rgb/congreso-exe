@@ -449,7 +449,7 @@ function subirPresentacionNativa(rutaRelativa) {
 }
 
 function reproducirPresentacion(rutaRelativa) {
-    mostrarAlerta('Abriendo presentación a pantalla completa...', true);
+    mostrarAlerta('Abriendo presentación de diapositivas...', true);
     window.pywebview.api.reproducir_presentacion(rutaRelativa).then(data => {
         if (!data) return;
         mostrarAlerta(data.mensaje, data.ok);

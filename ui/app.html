@@ -449,7 +449,7 @@ function subirPresentacionNativa(rutaRelativa) {
 }
 
 function reproducirPresentacion(rutaRelativa) {
-    mostrarAlerta('Abriendo presentación de diapositivas...', true);
+    mostrarAlerta('Abriendo vista del moderador...', true);
     window.pywebview.api.reproducir_presentacion(rutaRelativa).then(data => {
         if (!data) return;
         mostrarAlerta(data.mensaje, data.ok);
@@ -526,8 +526,8 @@ function renderizarAgenda(d) {
         fltDia.innerHTML = '<option value="">Todos los días</option>' +
             (d.dias_unicos || []).map(x => `<option value="${escHtml(String(x).toLowerCase())}">${escHtml(x)}</option>`).join('');
 
-        if (FILTRO_DIA_MANUAL) {
-            if (diaPrev) fltDia.value = diaPrev;
+        if (FILTRO_DIA_MANUAL && diaPrev) {
+            fltDia.value = diaPrev;
         } else if (d.dia_por_defecto) {
             fltDia.value = String(d.dia_por_defecto).toLowerCase();
         }

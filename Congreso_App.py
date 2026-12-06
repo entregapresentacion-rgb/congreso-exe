@@ -62,6 +62,62 @@ def truncate50(s):
     return s if len(s) <= 50 else s[:50]
 
 
+def _parsear_fecha_o_dia(valor, day_choice=0):
+    if valor is None or (isinstance(valor, float) and pd.isna(valor)):
+        return None, None
+    if isinstance(valor, (dt.datetime, dt.date)):
+        d_obj = valor.date() if isinstance(valor, dt.datetime) else valor
+        return d_obj, d_obj.day
+    if isinstance(valor, float) and valor.is_integer():
+        valor = int(valor)
+    texto = str(valor).replace("\xa0", " ").strip().strip("\"' ").strip()
+    if not texto:
+        return None, None
+
+    if re.fullmatch(r"[0-9]{8}", texto):
+        try:
+            parsed = dt.datetime.strptime(texto, "%Y%m%d").date()
+            return parsed, parsed.day
+        except ValueError:
+            pass
+
+    if re.fullmatch(r"[0-9]{1,2}", texto):
+        d = int(texto)
+        if 1 <= d <= 31:
+            return None, d
+
+    partes = [p for p in re.split(r"[/\-.\s]+", texto) if p != ""]
+    if len(partes) == 3 and all(re.fullmatch(r"[0-9]{1,4}", p) for p in partes):
+        for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%Y/%m/%d", "%d-%m-%Y", "%d.%m.%Y"):
+            try:
+                parsed = dt.datetime.strptime(texto, fmt).date()
+                return parsed, parsed.day
+            except ValueError:
+                continue
+        idx = day_choice if 0 <= day_choice < 3 else 0
+        try:
+            d = int(partes[idx])
+            if 1 <= d <= 31:
+                return None, d
+        except ValueError:
+            pass
+
+    for fmt in ("%d %B %Y", "%B %d, %Y", "%d %b %Y"):
+        try:
+            parsed = dt.datetime.strptime(texto, fmt).date()
+            return parsed, parsed.day
+        except ValueError:
+            continue
+
+    m_dia = re.search(r"\b([0-2]?[0-9]|3[01])\b", texto)
+    if m_dia:
+        d = int(m_dia.group(1))
+        if 1 <= d <= 31:
+            return None, d
+
+    return None, None
+
+
 def formatear_dia_valor(valor, day_choice=0):
     if valor is None or (isinstance(valor, float) and pd.isna(valor)):
         return "_sin_fecha"
@@ -668,6 +724,35 @@ def _extraer_minutos_hora(valor):
     return None
 
 
+def _resolver_dia_por_defecto(dias_meta):
+    if not dias_meta:
+        return ""
+
+    hoy = dt.date.today()
+
+    fechas_validas = [m for m in dias_meta if m.get("fecha_obj") is not None]
+    if fechas_validas:
+        fechas_ordenadas = sorted(fechas_validas, key=lambda x: x["fecha_obj"])
+        for item in fechas_ordenadas:
+            if item["fecha_obj"] == hoy:
+                return item["dia_val"]
+        if hoy < fechas_ordenadas[0]["fecha_obj"]:
+            return fechas_ordenadas[0]["dia_val"]
+        return fechas_ordenadas[-1]["dia_val"]
+
+    dias_num = [m for m in dias_meta if m.get("dia_num") is not None]
+    if dias_num:
+        dias_ordenados = sorted(dias_num, key=lambda x: x["dia_num"])
+        for item in dias_ordenados:
+            if item["dia_num"] == hoy.day:
+                return item["dia_val"]
+        if hoy.day < dias_ordenados[0]["dia_num"]:
+            return dias_ordenados[0]["dia_val"]
+        return dias_ordenados[-1]["dia_val"]
+
+    return dias_meta[0]["dia_val"]
+
+
 class ApiBridge:
     def __init__(self, window):
         self._window = window
@@ -701,13 +786,6 @@ class ApiBridge:
             n3_cols_resueltas = resolver_columnas_nivel_3(config, columnas_raw)
             columnas_ordenadas = ordenar_columnas_por_nivel_3(columnas_raw, n3_cols_resueltas, config)
 
-            if n3_cols_resueltas:
-                df = df.sort_values(
-                    by=n3_cols_resueltas,
-                    key=lambda s: s.astype(str).str.replace("\xa0", " ", regex=False).str.lower().str.strip(),
-                    kind="mergesort",
-                )
-
             col_sala = config.get("nivel_1") or buscar_columna(columnas_raw, ["sala"])
             col_dia = config.get("nivel_2") or buscar_columna(columnas_raw, ["dia", "fecha"])
             col_hora_inicio = buscar_columna(columnas_raw, ["hora inicio", "hora_inicio", "inicio", "hora"])
@@ -721,7 +799,8 @@ class ApiBridge:
 
             sesiones_map = {}
             sesiones_agrupadas = []
-            dias_unicos = []
+            dias_meta = []
+            dias_vistos = set()
             salas_unicas = []
 
             for _, row in df.iterrows():
@@ -731,10 +810,17 @@ class ApiBridge:
                     sala_val = ""
                 raw_dia = row[col_dia] if (col_dia and col_dia in row) else ""
                 dia_val = formatear_dia_valor(raw_dia) if (col_dia and formato_dia_nn) else (str(raw_dia).strip() or "Sin Día")
+                fecha_obj, dia_num = _parsear_fecha_o_dia(raw_dia)
                 min_inicio = _extraer_minutos_hora(row[col_hora_inicio]) if (col_hora_inicio and col_hora_inicio in row) else None
 
-                if dia_val and dia_val not in dias_unicos:
-                    dias_unicos.append(dia_val)
+                if dia_val and dia_val not in dias_vistos:
+                    dias_vistos.add(dia_val)
+                    dias_meta.append({
+                        "dia_val": dia_val,
+                        "fecha_obj": fecha_obj,
+                        "dia_num": dia_num,
+                    })
+
                 if sala_val and sala_val not in salas_unicas:
                     salas_unicas.append(sala_val)
 
@@ -752,6 +838,8 @@ class ApiBridge:
                         "ruta_sesion": ruta_sesion,
                         "sala": sala_val,
                         "dia": dia_val,
+                        "fecha_obj": fecha_obj,
+                        "dia_num": dia_num,
                         "min_inicio": min_inicio,
                         "campos_nivel_3": campos_n3,
                         "texto_busqueda": texto_sesion,
@@ -790,11 +878,36 @@ class ApiBridge:
                         "texto_busqueda": f"{p} {detalle_extra} {datos_fila_txt}",
                     })
 
-            for s in sesiones_agrupadas:
-                s.pop("_ponentes_vistos", None)
+            def _clave_orden_sesion(idx_y_s):
+                idx_orig, s = idx_y_s
+                f_key = s["fecha_obj"].toordinal() if s.get("fecha_obj") else 99999999
+                d_key = s["dia_num"] if s.get("dia_num") is not None else 999
+                h_key = s["min_inicio"] if s.get("min_inicio") is not None else 99999
+                return (f_key, d_key, h_key, idx_orig)
 
-            total_ponentes = sum(len(s["ponentes"]) for s in sesiones_agrupadas)
-            con_archivo = sum(1 for s in sesiones_agrupadas for p in s["ponentes"] if p["tiene_ppt"])
+            sesiones_ordenadas = [
+                s for _, s in sorted(enumerate(sesiones_agrupadas), key=_clave_orden_sesion)
+            ]
+
+            for s in sesiones_ordenadas:
+                s.pop("_ponentes_vistos", None)
+                s.pop("fecha_obj", None)
+                s.pop("dia_num", None)
+
+            def _clave_orden_dia(idx_y_m):
+                idx_d, m = idx_y_m
+                f_key = m["fecha_obj"].toordinal() if m.get("fecha_obj") else 99999999
+                d_key = m["dia_num"] if m.get("dia_num") is not None else 999
+                return (f_key, d_key, idx_d)
+
+            dias_ordenados_meta = [
+                m for _, m in sorted(enumerate(dias_meta), key=_clave_orden_dia)
+            ]
+            dias_unicos_ordenados = [m["dia_val"] for m in dias_ordenados_meta]
+            dia_por_defecto = _resolver_dia_por_defecto(dias_ordenados_meta)
+
+            total_ponentes = sum(len(s["ponentes"]) for s in sesiones_ordenadas)
+            con_archivo = sum(1 for s in sesiones_ordenadas for p in s["ponentes"] if p["tiene_ppt"])
             archivos_backup = contar_archivos_en_carpeta(ruta_backup)
 
             return {
@@ -802,10 +915,11 @@ class ApiBridge:
                 "config_cargada": True,
                 "workgroup": config.get("workgroup", "N/A"),
                 "equipos": config.get("equipos", []),
-                "sesiones_agrupadas": sesiones_agrupadas,
+                "sesiones_agrupadas": sesiones_ordenadas,
                 "total_ponentes": total_ponentes,
                 "con_archivo": con_archivo,
-                "dias_unicos": dias_unicos,
+                "dias_unicos": dias_unicos_ordenados,
+                "dia_por_defecto": dia_por_defecto,
                 "salas_unicas": salas_unicas,
                 "puesto_activo": puesto_activo,
                 "puesto_bloqueado": puesto_bloqueado,
@@ -930,7 +1044,7 @@ class ApiBridge:
             "ok": True,
             "ruta_carpeta": ruta_rel,
             "num_archivos": num_archivos,
-            "mensaje": f"Presentacion '{nombre_seguro}' cargada (backup en {ruta_bk_copia}). Vista del moderador lista y pase abierto.",
+            "mensaje": f"Presentacion '{nombre_seguro}' cargada (backup en {ruta_bk_copia}). Vista del moderador iniciada.",
         }
 
     def _obtener_primer_archivo_presentacion(self, carpeta_abs):
@@ -996,7 +1110,7 @@ class ApiBridge:
                 "$ppExe = '" + pp_exe_ps + "'",
                 "$cerrarAlFin = " + cerrar_ps,
                 "$soloLectura = " + solo_lectura_ps,
-                "$pp = $null; $pres = $null; $ssw = $null; $usoCom = $false; $procDirecto = $null",
+                "$pp = $null; $pres = $null; $ssw = $null; $paseIniciado = $false",
                 "try {",
                 "  try { $pp = [System.Runtime.Interopservices.Marshal]::GetActiveObject('PowerPoint.Application') } catch { $pp = $null }",
                 "  if ($null -eq $pp) { $pp = New-Object -ComObject PowerPoint.Application }",
@@ -1015,15 +1129,18 @@ class ApiBridge:
                 "    $pres.SlideShowSettings.AdvanceMode = 1",
                 "    $numMonitores = ([System.Windows.Forms.Screen]::AllScreens).Count",
                 "    if ($numMonitores -gt 1) { $pp.ShowPresenterView = 1 } else { $pp.ShowPresenterView = 0 }",
-                "    $ssw = $pres.SlideShowSettings.Run()",
-                "    if ($null -ne $ssw) { $usoCom = $true }",
+                "    try { $ssw = $pres.SlideShowSettings.Run() } catch { $ssw = $null }",
+                "    Start-Sleep -Milliseconds 700",
+                "    try { $null = $pres.SlideShowWindow.View.State; $paseIniciado = $true } catch { $paseIniciado = $false }",
+                "    if (-not $paseIniciado) {",
+                "      try { $pres.Windows.Item(1).Activate() } catch {}",
+                "      Start-Sleep -Milliseconds 250",
+                "      [System.Windows.Forms.SendKeys]::SendWait('{F5}')",
+                "      Start-Sleep -Milliseconds 900",
+                "      try { $null = $pres.SlideShowWindow.View.State; $paseIniciado = $true } catch { $paseIniciado = $false }",
+                "    }",
                 "  }",
-                "} catch { $usoCom = $false }",
-                "if (-not $usoCom) {",
-                "  try { if ($null -ne $pres) { $pres.Close() } } catch {}",
-                "  $procDirecto = Start-Process -FilePath $ppExe -ArgumentList ('\"' + $rutaPpt + '\"') -PassThru",
-                "}",
-                "Start-Sleep -Milliseconds 900",
+                "} catch { $paseIniciado = $false }",
                 "$ppProcs = Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }",
                 "foreach ($p in $ppProcs) {",
                 "  [WinPresModerador]::ShowWindow($p.MainWindowHandle, 9) | Out-Null",
@@ -1033,30 +1150,31 @@ class ApiBridge:
             ]
             if esperar:
                 lineas.extend([
+                    "$dioInicio = $paseIniciado",
                     "while ($true) {",
-                    "  Start-Sleep -Milliseconds 350",
-                    "  if ($usoCom) {",
-                    "    $presViva = $false",
-                    "    try { $null = $pres.Name; $presViva = $true } catch { $presViva = $false }",
-                    "    if (-not $presViva) { break }",
-                    "    $enPase = $false",
-                    "    try {",
-                    "      $st = [int]$pres.SlideShowWindow.View.State",
-                    "      if ($st -eq 1 -or $st -eq 2 -or $st -eq 3 -or $st -eq 4) { $enPase = $true }",
-                    "    } catch { $enPase = $false }",
-                    "    if (-not $enPase) { break }",
-                    "  } else {",
-                    "    if ($null -ne $procDirecto -and $procDirecto.HasExited) { break }",
-                    "    $vivo = @(Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue).Count -gt 0",
-                    "    if (-not $vivo) { break }",
-                    "  }",
+                    "  Start-Sleep -Milliseconds 300",
+                    "  $presViva = $false",
+                    "  try { $null = $pres.Name; $presViva = $true } catch { $presViva = $false }",
+                    "  if (-not $presViva) { break }",
+                    "  $enPase = $false",
+                    "  try {",
+                    "    $st = [int]$pres.SlideShowWindow.View.State",
+                    "    if ($st -eq 1 -or $st -eq 2 -or $st -eq 3 -or $st -eq 4) { $enPase = $true; $dioInicio = $true }",
+                    "  } catch { $enPase = $false }",
+                    "  if ($dioInicio -and (-not $enPase)) { break }",
+                    "  $vivo = @(Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue).Count -gt 0",
+                    "  if (-not $vivo) { break }",
                     "}",
                     "if ($cerrarAlFin) {",
-                    "  try { if ($null -ne $pres -and $usoCom) { try { $pres.SlideShowWindow.View.Exit() } catch {}; $pres.Close() } } catch {}",
-                    "  if (-not $usoCom) {",
-                    "    try { if ($null -ne $procDirecto -and -not $procDirecto.HasExited) { $procDirecto.CloseMainWindow() | Out-Null } } catch {}",
-                    "  }",
+                    "  try { if ($null -ne $pres) { try { $pres.SlideShowWindow.View.Exit() } catch {}; $pres.Close() } } catch {}",
+                    "  try {",
+                    "    $restantes = @(Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue)",
+                    "    foreach ($rp in $restantes) { try { $null = $rp.CloseMainWindow() } catch {} }",
+                    "    Start-Sleep -Milliseconds 400",
+                    "    Get-Process -Name 'POWERPNT' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue",
+                    "  } catch {}",
                     "} else {",
+                    "  try { if ($null -ne $pres) { try { $pres.SlideShowWindow.View.Exit() } catch {} } } catch {}",
                     "  try { if ($null -ne $pp) { $pp.Visible = 1; $pp.WindowState = 3 } } catch {}",
                     "}",
                 ])

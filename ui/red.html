@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CongresoApp | Red y Equipos</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-body: #111726;
+            --bg-card: #1f2940;
+            --bg-input: #151d30;
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-main: #ffffff;
+            --text-muted: #94a3b8;
+        }
+        * { box-sizing: border-box; }
+        html, body {
+            width: 100%;
+            min-height: 100vh;
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            font-family: 'Roboto', -apple-system, BlinkMacSystemFont, sans-serif;
+            margin: 0;
+            padding-bottom: 50px;
+            overflow-x: hidden;
+        }
+        .valex-topbar {
+            background-color: var(--bg-card);
+            border-bottom: 1px solid var(--border-color);
+            padding: 12px 20px;
+            width: 100%;
+        }
+        .brand-logo {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 700;
+            font-size: 1.2rem;
+            color: #fff;
+            text-decoration: none;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .brand-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #0162e8, #00b9ff);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .valex-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+            width: 100%;
+        }
+        .valex-card-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .valex-card-title { font-size: 0.95rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin: 0; }
+        .btn-valex-blue { background: linear-gradient(to right, #0162e8, #00b9ff); border: none; color: #fff; font-weight: 600; }
+        .btn-valex-green { background: linear-gradient(to right, #029666, #48d6a8); border: none; color: #fff; font-weight: 600; }
+        .btn-valex-blue:hover, .btn-valex-green:hover { color: #fff; opacity: 0.92; }
+        .info-box {
+            background-color: var(--bg-input);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 8px;
+            padding: 14px 16px;
+        }
+    </style>
+</head>
+<body>
+
+    <header class="valex-topbar d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <a class="brand-logo" onclick="volverAgenda()">
+            <div class="brand-icon"><i class="bi bi-easel2-fill"></i></div>
+            <span>Congreso<span style="color:#00b9ff;">App</span></span>
+        </a>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-valex-blue px-3" onclick="volverAgenda()">
+                <i class="bi bi-arrow-left me-1"></i> Volver a la Agenda
+            </button>
+        </div>
+    </header>
+
+    <div class="container-fluid px-3 px-md-4 pt-4">
+        <div class="valex-card mb-4">
+            <div class="valex-card-header">
+                <div>
+                    <h5 class="valex-card-title">Estado de Red, Carpetas y Backup Local</h5>
+                    <div class="small" style="color: var(--text-muted);">Información de conectividad del puesto actual y rutas activas</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-valex-green px-3" onclick="cargarEstadoRed()">
+                    <i class="bi bi-arrow-clockwise me-1"></i> Actualizar
+                </button>
+            </div>
+            <div class="p-4">
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <div class="info-box">
+                            <div class="small text-secondary text-uppercase fw-bold">Equipo / Hostname</div>
+                            <div class="fs-5 fw-bold mt-1" id="redHostname">-</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="info-box">
+                            <div class="small text-secondary text-uppercase fw-bold">Dirección IP Local</div>
+                            <div class="fs-5 fw-bold text-info mt-1" id="redIp">-</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="info-box">
+                            <div class="small text-secondary text-uppercase fw-bold">Grupo de Trabajo / Puesto</div>
+                            <div class="fs-5 fw-bold text-warning mt-1" id="redWorkgroup">-</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <div class="info-box">
+                            <div class="small text-secondary text-uppercase fw-bold">Carpeta Principal PPT</div>
+                            <div class="mt-1"><code id="redRutaPpt">-</code></div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="info-box">
+                            <div class="small text-secondary text-uppercase fw-bold">Carpeta Backup Local (<span id="redBackupCount">0</span> archivos)</div>
+                            <div class="mt-1"><code id="redRutaBackup">-</code></div>
+                        </div>
+                    </div>
+                </div>
+
+                <h6 class="text-uppercase fw-bold mb-3" style="font-size: 0.85rem; color: var(--text-muted);">Equipos Configurados en el Congreso</h6>
+                <div class="row g-2" id="listaEquiposRed"></div>
+            </div>
+        </div>
+    </div>
+
+<script>
+function escHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
+}
+
+function volverAgenda() {
+    window.pywebview.api.ir_a_agenda();
+}
+
+function cargarEstadoRed() {
+    if (!window.pywebview || !window.pywebview.api) return;
+    window.pywebview.api.obtener_estado_red().then(d => {
+        if (!d || !d.ok) return;
+        document.getElementById('redHostname').textContent = d.hostname || '-';
+        document.getElementById('redIp').textContent = d.ip_local || '-';
+        const puestoTxt = d.puesto_bloqueado ? ` | Bloqueado: ${d.puesto_bloqueado}` : ' | Sin bloquear';
+        document.getElementById('redWorkgroup').textContent = (d.workgroup || 'N/A') + puestoTxt;
+        document.getElementById('redRutaPpt').textContent = d.ruta_ppt || '-';
+        document.getElementById('redRutaBackup').textContent = d.ruta_backup || '-';
+        document.getElementById('redBackupCount').textContent = d.archivos_backup || 0;
+
+        const cont = document.getElementById('listaEquiposRed');
+        cont.innerHTML = (d.equipos_detalle || []).map(eq => `
+            <div class="col-sm-6 col-md-4 col-lg-3">
+                <div class="info-box d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="fw-bold">${escHtml(eq.nombre)}</div>
+                        <div class="small text-secondary">${eq.es_admin ? 'Administrador (Carga)' : 'Sala (Solo lectura)'}</div>
+                    </div>
+                    ${eq.bloqueado_aqui ? '<span class="badge bg-success">Este equipo</span>' : ''}
+                </div>
+            </div>
+        `).join('');
+    });
+}
+
+window.addEventListener('pywebviewready', cargarEstadoRed);
+window.addEventListener('DOMContentLoaded', () => setTimeout(cargarEstadoRed, 250));
+</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+{
+  "workgroup": "CONGRESO",
+  "equipos": [
+    "ADM1",
+    "ADM2",
+    "SALA 1",
+    "SALA 2",
+    "SALA 3"
+  ],
+  "nivel_1": "SALA",
+  "nivel_2": "DÍA",
+  "nivel_3_columnas": [
+    "HORA INICIO",
+    "HORA FIN",
+    "TÍTULO SESIÓN ES"
+  ],
+  "nivel_4_columnas": [
+    "PARTICIPANTE 1",
+    "PARTICIPANTE 2",
+    "PARTICIPANTE 3",
+    "PARTICIPANTE 4"
+  ],
+  "orden_carpetas": [
+    "SALA",
+    "DÍA",
+    [
+      "HORA INICIO",
+      "HORA FIN",
+      "TÍTULO SESIÓN ES"
+    ]
+  ],
+  "separador_nivel_3": " - ",
+  "max_chars_nivel_3": 50,
+  "formato_dia_nn": true
+}
